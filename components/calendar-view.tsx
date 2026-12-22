@@ -155,53 +155,45 @@ export function CalendarView({
 
       {selected ? (
         <div
-              className="modal-backdrop"
-              role="presentation"
-              style={{
-                position: "fixed",
-                inset: 0,
-                zIndex: 100,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                padding: 18,
-                background: "rgba(3,6,12,0.66)",
-                backdropFilter: "blur(3px)",
-              }}
-              onClick={(e) => {
-                if (e.target === e.currentTarget) setSelected(null);
-              }}
-            >
-              <div
-                className="modal"
-                role="dialog"
-                aria-modal="true"
-                aria-label={`Trade ${selected}`}
-                style={{
-                  width: "min(560px, 100%)",
-                  maxHeight: "82vh",
-                  overflow: "auto",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 12,
-                  padding: 18,
-                  borderRadius: 16,
-                  border: "1px solid #1e2a3d",
-                  background: "#101724",
-                  color: "#e6edf6",
-                  boxShadow: "0 24px 60px rgba(0,0,0,0.55)",
-                }}
-              >
+          className="modal-backdrop"
+          role="presentation"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 100,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 14,
+            background: "rgba(3,6,12,0.7)",
+            backdropFilter: "blur(4px)",
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelected(null);
+          }}
+        >
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Trade ${selected}`}
+            style={{
+              width: "min(600px, 100%)",
+              maxHeight: "86vh",
+              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column",
+              borderRadius: 18,
+              border: "1px solid #22304a",
+              background: "#101724",
+              color: "#e6edf6",
+              boxShadow: "0 28px 70px rgba(0,0,0,0.6)",
+            }}
+          >
             <div className="modal-head">
               <div>
-                <h2 style={{ margin: 0 }}>{dayTitle(selected)}</h2>
-                <p className="sub">
-                  {selectedTrades.length} trade · net{" "}
-                  <strong className={selectedNet > 0 ? "pos" : selectedNet < 0 ? "neg" : "muted"}>
-                    {signed(selectedNet, currency)}
-                  </strong>{" "}
-                  ({pctLabel(selectedPct)})
-                </p>
+                <span className="modal-eyebrow">Detail harian</span>
+                <h2>{dayTitle(selected)}</h2>
               </div>
               <button
                 type="button"
@@ -213,39 +205,72 @@ export function CalendarView({
               </button>
             </div>
 
+            <div className="modal-stats">
+              <div className="modal-stat">
+                <span>Trade</span>
+                <strong>{selectedTrades.length}</strong>
+              </div>
+              <div className="modal-stat">
+                <span>Net P/L</span>
+                <strong className={selectedNet > 0 ? "pos" : selectedNet < 0 ? "neg" : "muted"}>
+                  {signed(selectedNet, currency)}
+                  <em>({pctLabel(selectedPct)})</em>
+                </strong>
+              </div>
+              <div className="modal-stat">
+                <span>Win / Loss</span>
+                <strong>
+                  {selectedTrades.filter((t) => t.net > 0).length} /{" "}
+                  {selectedTrades.filter((t) => t.net < 0).length}
+                </strong>
+              </div>
+            </div>
+
             {selectedTrades.length === 0 ? (
-              <div className="empty">Tidak ada trade yang ditutup pada tanggal ini.</div>
+              <div className="empty modal-empty">Tidak ada trade yang ditutup pada tanggal ini.</div>
             ) : (
               <div className="modal-list">
                 {selectedTrades.map((t) => (
-                  <Link key={t.id} href={`/trades/${t.id}`} className="modal-trade">
+                  <Link
+                    key={t.id}
+                    href={`/trades/${t.id}`}
+                    className={`modal-trade ${t.direction}`}
+                  >
                     <div className="modal-trade-main">
                       <div className="modal-trade-top">
                         <strong>{t.symbol}</strong>
                         <span className={`tag ${t.direction}`}>{t.direction.toUpperCase()}</span>
                       </div>
-                      <div className="small muted">
-                        {t.close_time.slice(11, 16)} · {num(t.volume)} lot
-                        {t.setup ? ` · ${t.setup}` : ""}
+                      <div className="modal-trade-meta">
+                        <span>{t.close_time.slice(11, 16)}</span>
+                        <span>{num(t.volume)} lot</span>
+                        {t.setup ? <span>{t.setup}</span> : null}
                       </div>
                     </div>
-                    <span className={`modal-trade-pnl ${t.net > 0 ? "pos" : t.net < 0 ? "neg" : "muted"}`}>
-                      {signed(t.net, currency)}
-                    </span>
+                    <div className="modal-trade-side">
+                      <span
+                        className={`modal-trade-pnl ${t.net > 0 ? "pos" : t.net < 0 ? "neg" : "muted"}`}
+                      >
+                        {signed(t.net, currency)}
+                      </span>
+                      <span className="modal-trade-arrow" aria-hidden="true">
+                        ›
+                      </span>
+                    </div>
                   </Link>
                 ))}
               </div>
             )}
 
             <div className="modal-foot">
-              <Link className="btn" href={`/trades`} onClick={() => setSelected(null)}>
-                Semua trade
+              <Link className="modal-all" href="/trades" onClick={() => setSelected(null)}>
+                Lihat semua trade →
               </Link>
               <button className="btn btn-primary" type="button" onClick={() => setSelected(null)}>
                 Tutup
               </button>
             </div>
-              </div>
+          </div>
         </div>
       ) : null}
     </>

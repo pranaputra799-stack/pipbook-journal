@@ -1321,3 +1321,351 @@ details.card[open] > summary {
     animation: none;
   }
 }
+
+/* Kalender: sel bisa diklik */
+.cal-cell.clickable {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+}
+.cal-cell.clickable:hover {
+  border-color: #35507a;
+  box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.18);
+}
+.cal-cell.clickable:active {
+  transform: scale(0.985);
+}
+.cal-cell.clickable .day,
+.cal-cell.clickable .pnl {
+  display: block;
+  width: 100%;
+}
+.cal-hint {
+  margin: 10px 0 0;
+}
+
+/* Modal detail trade per hari */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(3, 6, 12, 0.66);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+.modal {
+  width: min(560px, 100%);
+  max-height: 82vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.modal-head .sub {
+  margin-top: 4px;
+}
+.modal-close {
+  min-height: 34px;
+  width: 34px;
+  padding: 0;
+  flex: none;
+  border-radius: 9px;
+}
+.modal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.modal-trade {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-3);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.modal-trade:hover {
+  border-color: #2c3d57;
+  background: var(--panel-2);
+}
+.modal-trade-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.modal-trade-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.modal-trade-pnl {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+@media (max-width: 640px) {
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 10px;
+  }
+  .modal {
+    width: 100%;
+    max-height: 86vh;
+    border-radius: 16px;
+    padding: 14px;
+  }
+}
+
+/* Modal detail harian: desain ulang */
+.modal {
+  padding: 0 !important;
+  gap: 0 !important;
+  border-radius: 18px !important;
+  background: var(--panel) !important;
+  border: 1px solid #22304a !important;
+}
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 22px 14px;
+  border-bottom: 1px solid rgba(30, 42, 61, 0.55);
+}
+.modal-eyebrow {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.modal-head h2 {
+  margin: 5px 0 0;
+  font-size: 21px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.modal-close {
+  min-height: 34px;
+  width: 34px;
+  padding: 0;
+  flex: none;
+  border-radius: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.modal-close:hover {
+  color: var(--text);
+}
+.modal-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 22px;
+}
+.modal-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-3);
+}
+.modal-stat span {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.modal-stat strong {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.modal-stat strong em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 3px;
+}
+.modal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 22px 14px;
+  max-height: min(44vh, 340px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #26344b transparent;
+}
+.modal-trade {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-3);
+  overflow: hidden;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.modal-trade::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: #4b5f7d;
+}
+.modal-trade.buy::before {
+  background: #38bdf8;
+}
+.modal-trade.sell::before {
+  background: #f59e0b;
+}
+.modal-trade:hover {
+  border-color: #2f466b;
+  background: var(--panel-2);
+}
+.modal-trade-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.modal-trade-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.modal-trade-top strong {
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+.modal-trade-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.modal-trade-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.modal-trade-pnl {
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.modal-trade-arrow {
+  color: #5f7089;
+  font-size: 18px;
+  line-height: 1;
+}
+.modal-empty {
+  padding: 28px 16px;
+  text-align: center;
+}
+.modal-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 22px 16px;
+  border-top: 1px solid rgba(30, 42, 61, 0.55);
+  background: rgba(11, 18, 29, 0.45);
+}
+.modal-all {
+  font-size: 13px;
+  color: var(--muted);
+}
+.modal-all:hover {
+  color: var(--text);
+}
+@media (max-width: 640px) {
+  .modal-head {
+    padding: 16px 16px 12px;
+  }
+  .modal-head h2 {
+    font-size: 18px;
+  }
+  .modal-stats {
+    padding: 12px 16px;
+    gap: 8px;
+  }
+  .modal-stat {
+    padding: 8px 9px;
+  }
+  .modal-stat strong {
+    font-size: 14px;
+  }
+  .modal-stat strong em {
+    display: block;
+    margin-left: 0;
+    font-size: 11px;
+  }
+  .modal-list {
+    padding: 0 16px 12px;
+  }
+  .modal-foot {
+    padding: 10px 16px 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  .modal-stat {
+    padding: 9px 10px 10px;
+  }
+  .modal-stat strong em {
+    margin-top: 2px;
+  }
+}
