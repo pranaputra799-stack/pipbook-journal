@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getSetting } from "@/lib/db";
+import { loadSettings } from "@/lib/db";
 import { allTrades, dailyPnl, equitySeries, groupBy, overview, sessionOf } from "@/lib/trades";
 import { money, pct, signed, toneClass, dateTime, num } from "@/lib/format";
 import { netPnl } from "@/lib/types";
@@ -8,11 +8,9 @@ import { EquityChart } from "@/components/equity-chart";
 
 export const dynamic = "force-dynamic";
 
-export default function DashboardPage() {
-  const currency = getSetting("currency", "USD");
-  const initialBalance = Number(getSetting("initial_balance", "0")) || 0;
-  const accountLabel = getSetting("account_label", "");
-  const trades = allTrades();
+export default async function DashboardPage() {
+  const { currency, initialBalance, accountLabel } = await loadSettings();
+  const trades = await allTrades();
   const s = overview(trades);
   const series = equitySeries(trades, initialBalance);
   const balance = series[series.length - 1]?.balance ?? initialBalance;

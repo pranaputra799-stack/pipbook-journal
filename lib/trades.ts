@@ -1,110 +1,120 @@
-import { getDb } from "./db";
+import { query, queryOne } from "./db";
 import { netPnl, type NewTrade, type Trade } from "./types";
 
-export function listTrades(opts: { symbol?: string; account?: string; limit?: number } = {}) {
+export async function listTrades(opts: { symbol?: string; account?: string; limit?: number } = {}) {
   const where: string[] = [];
   const args: unknown[] = [];
   if (opts.symbol) {
-    where.push("symbol LIKE ?");
     args.push(`%${opts.symbol.toUpperCase()}%`);
+    where.push(`symbol like $${args.length}`);
   }
   if (opts.account) {
-    where.push("account = ?");
     args.push(opts.account);
+    where.push(`account = $${args.length}`);
   }
-  const sql = `SELECT * FROM trades ${where.length ? "WHERE " + where.join(" AND ") : ""}
-    ORDER BY close_time DESC, id DESC LIMIT ?`;
   args.push(opts.limit ?? 500);
-  return getDb().prepare(sql).all(...args) as Trade[];
+  const sql = `select * from trades ${where.length ? "where " + where.join(" and ") : ""}
+    order by close_time desc, id desc limit $${args.length}`;
+  return query<Trade>(sql, args);
 }
 
-export function allTrades() {
-  return getDb()
-    .prepare("SELECT * FROM trades ORDER BY close_time ASC, id ASC")
-    .all() as Trade[];
+export async function allTrades() {
+  return query<Trade>("select * from trades order by close_time asc, id asc");
 }
 
-export function getTrade(id: number) {
-  return getDb().prepare("SELECT * FROM trades WHERE id = ?").get(id) as Trade | undefined;
+export async function getTrade(id: number) {
+  return queryOne<Trade>("select * from trades where id = $1", [id]);
 }
 
-export function insertTrade(t: NewTrade) {
-  const stmt = getDb().prepare(`
-    INSERT INTO trades (ticket, account, symbol, direction, volume, open_price, close_price, sl, tp,
-      open_time, close_time, commission, swap, profit, setup, session, notes, screenshot, emotion,
-      source, created_at)
-    VALUES (@ticket, @account, @symbol, @direction, @volume, @open_price, @close_price, @sl, @tp,
-      @open_time, @close_time, @commission, @swap, @profit, @setup, @session, @notes, @screenshot,
-      @emotion, @source, @created_at)
-  `);
-  const info = stmt.run({
-    ticket: t.ticket ?? null,
-    account: t.account ?? null,
-    symbol: t.symbol,
-    direction: t.direction,
-    volume: t.volume,
-    open_price: t.open_price ?? null,
-    close_price: t.close_price ?? null,
-    sl: t.sl ?? null,
-    tp: t.tp ?? null,
-    open_time: t.open_time ?? null,
-    close_time: t.close_time,
-    commission: t.commission ?? 0,
-    swap: t.swap ?? 0,
-    profit: t.profit,
-    setup: t.setup ?? null,
-    session: t.session ?? null,
-    notes: t.notes ?? null,
-    screenshot: t.screenshot ?? null,
-    emotion: t.emotion ?? null,
-    source: t.source ?? "manual",
-    created_at: new Date().toISOString(),
-  });
-  return Number(info.lastInsertRowid);
+export async function insertTrade(t: NewTrade) {
+  const rows = await query<{ id: string }>(
+    `insert into trades (ticket, account, symbol, direction, volume, open_price, close_price, sl, tp,
+      open_time, close_time, commission, swap, profit, setup, session, plan_followed, notes,
+      screenshot, emotion, source, created_at)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+     returning id`,
+    [
+      t.ticket ?? null,
+      t.account ?? null,
+      t.symbol,
+      t.direction,
+      t.volume,
+      t.open_price ?? null,
+      t.close_price ?? null,
+      t.sl ?? null,
+      t.tp ?? null,
+      t.open_time ?? null,
+      t.close_time,
+      t.commission ?? 0,
+      t.swap ?? 0,
+      t.profit,
+      t.setup ?? null,
+      t.session ?? null,
+      t.plan_followed ?? null,
+      t.notes ?? null,
+      t.screenshot ?? null,
+      t.emotion ?? null,
+      t.source ?? "manual",
+      new Date().toISOString(),
+    ],
+  );
+  return Number(rows[0].id);
 }
 
 /** Jumlah desimal harga per simbol, dari tabel hasil sync MT5. */
-export function symbolDigits(): Record<string, number> {
+export async function symbolDigits(): Promise<Record<string, number>> {
   const map: Record<string, number> = {};
   try {
-    const rows = getDb().prepare("SELECT name, digits FROM symbols").all() as {
-      name: string;
-      digits: number | null;
-    }[];
+    const rows = await query<{ name: string; digits: number | null }>("select name, digits from symbols");
     for (const r of rows) map[r.name] = r.digits ?? 2;
   } catch {
-    // tabel symbols belum ada (database baru): pakai default 2
+    // tabel symbols belum ada: pakai default 2
   }
   return map;
 }
 
-export function telegramTrades(limit = 100) {
-  return getDb()
-    .prepare(
-      "SELECT * FROM trades WHERE source = 'telegram' OR screenshot IS NOT NULL ORDER BY created_at DESC LIMIT ?",
-    )
-    .all(limit) as Trade[];
+/** Spesifikasi satu simbol untuk hitung P/L dari bot. */
+export async function symbolSpec(name: string) {
+  return queryOne<{
+    name: string;
+    digits: number | null;
+    tick_size: number | null;
+    tick_value: number | null;
+    contract_size: number | null;
+  }>("select name, digits, tick_size, tick_value, contract_size from symbols where name = $1", [name]);
 }
 
-export function countTrades() {
-  const r = getDb().prepare("SELECT COUNT(*) AS n FROM trades").get() as { n: number };
-  return r.n;
+export async function telegramTrades(limit = 100) {
+  return query<Trade>(
+    `select * from trades where source = 'telegram' or screenshot is not null
+     order by created_at desc limit $1`,
+    [limit],
+  );
 }
 
-export function accounts() {
-  return (
-    getDb()
-      .prepare("SELECT DISTINCT account FROM trades WHERE account IS NOT NULL ORDER BY account")
-      .all() as { account: string }[]
-  ).map((r) => r.account);
+export async function countTrades() {
+  const r = await queryOne<{ n: number }>("select count(*)::int as n from trades");
+  return r?.n ?? 0;
 }
 
-export function symbols() {
-  return (
-    getDb()
-      .prepare("SELECT DISTINCT symbol FROM trades ORDER BY symbol")
-      .all() as { symbol: string }[]
-  ).map((r) => r.symbol);
+export async function accounts() {
+  const rows = await query<{ account: string }>(
+    "select distinct account from trades where account is not null order by account",
+  );
+  return rows.map((r) => r.account);
+}
+
+export async function symbols() {
+  const rows = await query<{ symbol: string }>("select distinct symbol from trades order by symbol");
+  return rows.map((r) => r.symbol);
+}
+
+export async function topSymbols(limit = 9) {
+  const rows = await query<{ symbol: string }>(
+    "select symbol, count(*) as n from trades group by symbol order by n desc limit $1",
+    [limit],
+  );
+  return rows.map((r) => r.symbol);
 }
 
 /** Aggregated numbers used by the dashboard. */

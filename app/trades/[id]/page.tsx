@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { deleteTrade, saveReview } from "@/app/actions";
-import { getSetting } from "@/lib/db";
+import { loadSettings } from "@/lib/db";
 import { getTrade, sessionOf, symbolDigits } from "@/lib/trades";
 import { dateTime, money, num, price as fmtPrice, signed, toneClass } from "@/lib/format";
 import { EMOTIONS, netPnl } from "@/lib/types";
@@ -17,11 +17,11 @@ export default async function TradeDetailPage({
 }) {
   const { id } = await params;
   const sp = await searchParams;
-  const trade = getTrade(Number(id));
+  const trade = await getTrade(Number(id));
   if (!trade) notFound();
 
-  const currency = getSetting("currency", "USD");
-  const digits = symbolDigits()[trade.symbol] ?? 2;
+  const { currency } = await loadSettings();
+  const digits = (await symbolDigits())[trade.symbol] ?? 2;
   const v = netPnl(trade);
   const priceDiff =
     trade.open_price !== null && trade.close_price !== null

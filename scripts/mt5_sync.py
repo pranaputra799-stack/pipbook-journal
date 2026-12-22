@@ -1,24 +1,21 @@
-"""Sync SEKALI: ambil riwayat trade tertutup dari terminal MT5, simpan ke jurnal,
-lalu simpan spesifikasi simbol (untuk hitung P/L bot Telegram tanpa akses MT5 lagi).
+"""Baca riwayat trade tertutup dari terminal MT5, cetak JSON ke stdout.
+
+Tidak menyentuh database. Data JSON diimpor ke Postgres oleh scripts/sync-to-pg.mjs.
 
 Pakai: .venv/Scripts/python.exe scripts/mt5_sync.py [--days 365]
-Output: satu baris JSON untuk dibaca web.
 """
 
 import argparse
 import json
 import os
-import sqlite3
 import sys
 from datetime import datetime, timedelta
 
 import MetaTrader5 as mt5
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-DB_PATH = os.path.join(ROOT, "data", "pipbook.db")
-
 TERMINALS = [
     r"C:\Program Files\MetaTrader 5\terminal64.exe",
+    r"C:\Program Files\WeMasterTrade MT5 Terminal\terminal64.exe",
     r"C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe",
 ]
 
@@ -40,42 +37,6 @@ def connect():
                 return True
             log(f"Gagal membuka {path}: {mt5.last_error()}")
     return False
-
-
-def connect_db():
-    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, timeout=20)
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS trades (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          ticket TEXT, account TEXT, symbol TEXT NOT NULL, direction TEXT NOT NULL,
-          volume REAL NOT NULL DEFAULT 0, open_price REAL, close_price REAL, sl REAL, tp REAL,
-          open_time TEXT, close_time TEXT NOT NULL, commission REAL NOT NULL DEFAULT 0,
-          swap REAL NOT NULL DEFAULT 0, profit REAL NOT NULL DEFAULT 0, setup TEXT, session TEXT,
-          rating INTEGER, plan_followed INTEGER, mistakes TEXT, notes TEXT, screenshot TEXT,
-          emotion TEXT, source TEXT NOT NULL DEFAULT 'manual', created_at TEXT NOT NULL
-        )
-        """
-    )
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_trades_close ON trades(close_time)")
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
-    )
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS symbols (
-          name TEXT PRIMARY KEY, digits INTEGER, tick_size REAL, tick_value REAL,
-          contract_size REAL, volume_min REAL, volume_step REAL, currency_profit TEXT,
-          updated_at TEXT
-        )
-        """
-    )
-    cols = [r[1] for r in conn.execute("PRAGMA table_info(trades)")]
-    if "emotion" not in cols:
-        conn.execute("ALTER TABLE trades ADD COLUMN emotion TEXT")
-    return conn
 
 
 def iso(ts):
@@ -123,118 +84,25 @@ def build_positions(deals):
     return positions
 
 
-def save_symbols(conn):
-    """Simpan spesifikasi semua simbol, supaya bot bisa hitung P/L tanpa MT5."""
+def symbol_specs():
     specs = mt5.symbols_get()
     if not specs:
-        return 0
+        return []
     now = datetime.now().isoformat(timespec="seconds")
-    rows = [
-        (
-            s.name,
-            int(s.digits),
-            float(s.point),
-            float(s.trade_tick_value) or None,
-            float(s.trade_contract_size) or None,
-            float(s.volume_min) or None,
-            float(s.volume_step) or None,
-            s.currency_profit,
-            now,
-        )
+    return [
+        {
+            "name": s.name,
+            "digits": int(s.digits),
+            "tick_size": float(s.point),
+            "tick_value": float(s.trade_tick_value) or None,
+            "contract_size": float(s.trade_contract_size) or None,
+            "volume_min": float(s.volume_min) or None,
+            "volume_step": float(s.volume_step) or None,
+            "currency_profit": s.currency_profit,
+            "updated_at": now,
+        }
         for s in specs
     ]
-    conn.executemany(
-        """INSERT INTO symbols (name, digits, tick_size, tick_value, contract_size,
-               volume_min, volume_step, currency_profit, updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?)
-           ON CONFLICT(name) DO UPDATE SET digits=excluded.digits, tick_size=excluded.tick_size,
-               tick_value=excluded.tick_value, contract_size=excluded.contract_size,
-               volume_min=excluded.volume_min, volume_step=excluded.volume_step,
-               currency_profit=excluded.currency_profit, updated_at=excluded.updated_at""",
-        rows,
-    )
-    return len(rows)
-
-
-def sync(days):
-    conn = connect_db()
-    now = datetime.now().isoformat(timespec="seconds")
-    try:
-        info = mt5.account_info()
-        account = str(info.login) if info else None
-        since = datetime.now() - timedelta(days=days)
-        deals = mt5.history_deals_get(since, datetime.now() + timedelta(days=1))
-        if deals is None:
-            return {"ok": False, "error": f"history_deals_get gagal: {mt5.last_error()}"}
-
-        positions = build_positions(deals)
-        added = updated = skipped = 0
-        for p in positions:
-            row = conn.execute(
-                "SELECT id, source FROM trades WHERE ticket = ?", (p["ticket"],)
-            ).fetchone()
-            if row is None:
-                conn.execute(
-                    """INSERT INTO trades (ticket, account, symbol, direction, volume, open_price,
-                        close_price, sl, tp, open_time, close_time, commission, swap, profit, source, created_at)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'sync',?)""",
-                    (
-                        p["ticket"], account, p["symbol"], p["direction"], p["volume"],
-                        p["open_price"], p["close_price"], p["sl"], p["tp"], p["open_time"],
-                        p["close_time"], p["commission"], p["swap"], p["profit"], now,
-                    ),
-                )
-                added += 1
-            elif row[1] == "sync":
-                conn.execute(
-                    """UPDATE trades SET symbol=?, direction=?, volume=?, open_price=?, close_price=?,
-                        sl=?, tp=?, open_time=?, close_time=?, commission=?, swap=?, profit=?,
-                        account=COALESCE(account, ?) WHERE id=?""",
-                    (
-                        p["symbol"], p["direction"], p["volume"], p["open_price"], p["close_price"],
-                        p["sl"], p["tp"], p["open_time"], p["close_time"], p["commission"],
-                        p["swap"], p["profit"], account, row[0],
-                    ),
-                )
-                updated += 1
-            else:
-                skipped += 1
-
-        symbol_count = save_symbols(conn)
-        for key, value in (
-            ("last_sync", now),
-            ("sync_done", now),
-            ("account", account or ""),
-            ("currency", "USD"),
-        ):
-            conn.execute(
-                "INSERT INTO settings (key, value) VALUES (?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                (key, value),
-            )
-        if info:
-            conn.execute(
-                "INSERT INTO settings (key, value) VALUES ('account_label', ?) "
-                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                (f"{info.company} {info.login}".strip(),),
-            )
-            conn.execute(
-                "INSERT INTO settings (key, value) VALUES ('initial_balance', ?) "
-                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                (str(round(info.balance, 2)),),
-            )
-        conn.commit()
-        return {
-            "ok": True,
-            "added": added,
-            "updated": updated,
-            "skipped": skipped,
-            "symbols": symbol_count,
-            "account": account,
-            "last_sync": now,
-        }
-    finally:
-        conn.close()
 
 
 def main():
@@ -243,13 +111,36 @@ def main():
     args = ap.parse_args()
 
     if not connect():
-        print(json.dumps({"ok": False, "error": "Tidak bisa terhubung ke terminal MT5. "
-                          "Buka MT5 dan login dulu, lalu jalankan lagi."}))
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": "Tidak bisa terhubung ke terminal MT5. Buka MT5 dan login dulu, lalu jalankan lagi.",
+                }
+            )
+        )
         return 1
     try:
-        result = sync(args.days)
-        print(json.dumps(result))
-        return 0 if result.get("ok") else 1
+        info = mt5.account_info()
+        since = datetime.now() - timedelta(days=args.days)
+        deals = mt5.history_deals_get(since, datetime.now() + timedelta(days=1))
+        if deals is None:
+            print(json.dumps({"ok": False, "error": f"history_deals_get gagal: {mt5.last_error()}"}))
+            return 1
+
+        payload = {
+            "ok": True,
+            "account": str(info.login) if info else None,
+            "company": (info.company if info else None),
+            "balance": round(info.balance, 2) if info else None,
+            "currency": (info.currency if info else "USD"),
+            "server": (info.server if info else None),
+            "positions": build_positions(deals),
+            "symbols": symbol_specs(),
+            "synced_at": datetime.now().isoformat(timespec="seconds"),
+        }
+        print(json.dumps(payload))
+        return 0
     finally:
         mt5.shutdown()
 

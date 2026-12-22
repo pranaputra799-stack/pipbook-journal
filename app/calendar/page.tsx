@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getSetting } from "@/lib/db";
+import { loadSettings } from "@/lib/db";
 import { allTrades, dailyPnl } from "@/lib/trades";
 import { CalendarView } from "@/components/calendar-view";
 import { money, signed } from "@/lib/format";
@@ -16,10 +16,9 @@ export default async function CalendarPage({
   const year = Number(sp.y) || now.getFullYear();
   const month = Number(sp.m) || now.getMonth() + 1;
   const mode: "money" | "pct" = sp.u === "pct" ? "pct" : "money";
-  const currency = getSetting("currency", "USD");
-  const initialBalance = Number(getSetting("initial_balance", "0")) || 0;
+  const { currency, initialBalance } = await loadSettings();
 
-  const trades = allTrades();
+  const trades = await allTrades();
   const daily = dailyPnl(trades);
 
   // Persen harian dihitung dari saldo sebelum hari itu, bukan dari modal awal,

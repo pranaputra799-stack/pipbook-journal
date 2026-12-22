@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { deleteTrade } from "@/app/actions";
-import { getSetting } from "@/lib/db";
+import { loadSettings } from "@/lib/db";
 import { telegramTrades } from "@/lib/trades";
 import { dateTime, signed, toneClass } from "@/lib/format";
 import { netPnl } from "@/lib/types";
@@ -8,9 +8,8 @@ import { netPnl } from "@/lib/types";
 export const dynamic = "force-dynamic";
 
 export default async function JournalPage() {
-  const trades = telegramTrades(120);
-  const currency = getSetting("currency", "USD");
-  const lastSync = getSetting("last_sync", "");
+  const trades = await telegramTrades(120);
+  const { currency, lastSync } = await loadSettings();
 
   return (
     <>

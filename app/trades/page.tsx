@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { addTrade } from "@/app/actions";
-import { getSetting } from "@/lib/db";
+import { loadSettings } from "@/lib/db";
 import { accounts, listTrades, overview, symbolDigits, symbols } from "@/lib/trades";
 import { dateTime, num, pct, price, signed, toneClass } from "@/lib/format";
 import { netPnl } from "@/lib/types";
@@ -13,9 +13,11 @@ export default async function TradesPage({
   searchParams: Promise<{ symbol?: string; account?: string; ok?: string; err?: string }>;
 }) {
   const sp = await searchParams;
-  const currency = getSetting("currency", "USD");
-  const trades = listTrades({ symbol: sp.symbol, account: sp.account });
-  const digits = symbolDigits();
+  const { currency } = await loadSettings();
+  const trades = await listTrades({ symbol: sp.symbol, account: sp.account });
+  const digits = await symbolDigits();
+  const accountOptions = await accounts();
+  const symbolOptions = await symbols();
   const s = overview(trades);
   const now = new Date();
   const localNow = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -38,7 +40,7 @@ export default async function TradesPage({
           />
           <select name="account" defaultValue={sp.account ?? ""} style={{ width: 160 }}>
             <option value="">Semua akun</option>
-            {accounts().map((a) => (
+            {accountOptions.map((a) => (
               <option key={a} value={a}>
                 {a}
               </option>
@@ -59,7 +61,7 @@ export default async function TradesPage({
               <label>Simbol</label>
               <input name="symbol" placeholder="XAUUSD" required list="symbol-list" />
               <datalist id="symbol-list">
-                {symbols().map((sym) => (
+                {symbolOptions.map((sym) => (
                   <option key={sym} value={sym} />
                 ))}
               </datalist>

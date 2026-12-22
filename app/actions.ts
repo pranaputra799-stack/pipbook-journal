@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getDb, getSetting, setSetting } from "@/lib/db";
+import { getSetting, query, setSetting } from "@/lib/db";
 import { insertTrade, getTrade } from "@/lib/trades";
 import { parseMt5History } from "@/lib/mt5";
 
@@ -28,7 +28,7 @@ export async function addTrade(fd: FormData) {
   const closeDate = str(fd, "close_time") || new Date().toISOString().slice(0, 16);
   if (!symbol) redirect("/trades?err=Simbol%20wajib%20diisi");
 
-  insertTrade({
+  await insertTrade({
     symbol,
     direction: str(fd, "direction") === "sell" ? "sell" : "buy",
     volume: numOr(fd, "volume"),
@@ -55,12 +55,12 @@ export async function addTrade(fd: FormData) {
 
 export async function saveReview(fd: FormData) {
   const id = Number(str(fd, "id"));
-  if (!getTrade(id)) redirect("/trades");
-  getDb()
-    .prepare(
-      `UPDATE trades SET setup = ?, session = ?, emotion = ?, rating = ?, plan_followed = ?, mistakes = ?, notes = ?, screenshot = ? WHERE id = ?`,
-    )
-    .run(
+  const trade = await getTrade(id);
+  if (!trade) redirect("/trades");
+  await query(
+    `update trades set setup = $1, session = $2, emotion = $3, rating = $4,
+      plan_followed = $5, mistakes = $6, notes = $7, screenshot = $8 where id = $9`,
+    [
       str(fd, "setup") || null,
       str(fd, "session") || null,
       str(fd, "emotion") || null,
@@ -70,7 +70,8 @@ export async function saveReview(fd: FormData) {
       str(fd, "notes") || null,
       str(fd, "screenshot") || null,
       id,
-    );
+    ],
+  );
   revalidatePath(`/trades/${id}`);
   revalidatePath("/");
   redirect(`/trades/${id}?ok=Review%20disimpan`);
@@ -78,10 +79,11 @@ export async function saveReview(fd: FormData) {
 
 export async function deleteTrade(fd: FormData) {
   const id = Number(str(fd, "id"));
-  getDb().prepare("DELETE FROM trades WHERE id = ?").run(id);
+  await query("delete from trades where id = $1", [id]);
   revalidatePath("/");
   revalidatePath("/trades");
   revalidatePath("/calendar");
+  revalidatePath("/jurnal");
   redirect("/trades?ok=Trade%20dihapus");
 }
 
@@ -98,11 +100,10 @@ export async function importMt5(fd: FormData) {
     );
   }
 
-  const existing = new Set(
-    (getDb().prepare("SELECT ticket FROM trades WHERE ticket IS NOT NULL").all() as {
-      ticket: string;
-    }[]).map((r) => r.ticket),
+  const rows = await query<{ ticket: string }>(
+    "select ticket from trades where ticket is not null",
   );
+  const existing = new Set(rows.map((r) => r.ticket));
 
   let added = 0;
   let duplicate = 0;
@@ -111,7 +112,7 @@ export async function importMt5(fd: FormData) {
       duplicate++;
       continue;
     }
-    insertTrade({ ...t, account: t.account ?? account });
+    await insertTrade({ ...t, account: t.account ?? account });
     if (t.ticket) existing.add(t.ticket);
     added++;
   }
@@ -123,59 +124,42 @@ export async function importMt5(fd: FormData) {
   redirect(`/import?ok=${encodeURIComponent(msg)}`);
 }
 
-export async function syncNow() {
-  const { spawnSync } = await import("node:child_process");
-  const result = spawnSync(".venv/Scripts/python.exe", ["scripts/mt5_sync.py"], {
-    cwd: process.cwd(),
-    encoding: "utf8",
-    timeout: 180000,
-    windowsHide: true,
-  });
-
-  revalidatePath("/");
-  revalidatePath("/trades");
-  revalidatePath("/calendar");
-  revalidatePath("/import");
-
-  const line = (result.stdout ?? "")
-    .split("\n")
-    .reverse()
-    .find((l) => l.trim().startsWith("{"));
-  if (!line) {
-    const err = (result.stderr ?? "").trim().split("\n").slice(-3).join(" ");
-    redirect(`/import?err=${encodeURIComponent("Sync gagal: " + (err || "tidak ada output"))}`);
-  }
-  let parsed: { ok?: boolean; error?: string; added?: number; updated?: number; account?: string } = {};
-  try {
-    parsed = JSON.parse(line);
-  } catch {
-    redirect(`/import?err=${encodeURIComponent("Output sync tidak terbaca")}`);
-  }
-  if (!parsed.ok) {
-    redirect(`/import?err=${encodeURIComponent(parsed.error ?? "Sync gagal")}`);
-  }
-  redirect(
-    `/import?ok=${encodeURIComponent(
-      `Sync selesai akun ${parsed.account}: ${parsed.added} trade baru, ${parsed.updated} diperbarui.`,
-    )}`,
-  );
-}
-
 export async function saveSettings(fd: FormData) {
-  setSetting("initial_balance", String(numOr(fd, "initial_balance", 0)));
-  setSetting("currency", str(fd, "currency") || "USD");
-  setSetting("account_label", str(fd, "account_label"));
-  setSetting("telegram_token", str(fd, "telegram_token"));
-  setSetting("app_url", str(fd, "app_url"));
+  await setSetting("initial_balance", String(numOr(fd, "initial_balance", 0)));
+  await setSetting("currency", str(fd, "currency") || "USD");
+  await setSetting("account_label", str(fd, "account_label"));
+  await setSetting("telegram_token", str(fd, "telegram_token"));
+  await setSetting("app_url", str(fd, "app_url"));
   revalidatePath("/");
   revalidatePath("/settings");
   redirect("/settings?ok=Pengaturan%20disimpan");
 }
 
+export async function registerWebhook() {
+  const token = await getSetting("telegram_token", "");
+  const appUrl = (await getSetting("app_url", "") || process.env.APP_URL || "").replace(/\/$/, "");
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET ?? "";
+  if (!token) redirect("/settings?ok=" + encodeURIComponent("Isi token bot dulu"));
+  if (!appUrl) redirect("/settings?ok=" + encodeURIComponent("Isi alamat web dulu"));
+
+  const target = `${appUrl}/api/telegram${secret ? `?secret=${encodeURIComponent(secret)}` : ""}`;
+  const res = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ url: target, allowed_updates: ["message", "callback_query"] }),
+  });
+  const json = (await res.json()) as { ok?: boolean; description?: string };
+  revalidatePath("/settings");
+  const msg = json.ok
+    ? "Webhook terdaftar. Coba kirim /start ke bot."
+    : `Telegram menolak: ${json.description ?? "tidak diketahui"}`;
+  redirect("/settings?ok=" + encodeURIComponent(msg));
+}
+
 export async function currentSettings() {
   return {
-    initialBalance: Number(getSetting("initial_balance", "0")) || 0,
-    currency: getSetting("currency", "USD") || "USD",
-    accountLabel: getSetting("account_label", ""),
+    initialBalance: Number(await getSetting("initial_balance", "0")) || 0,
+    currency: (await getSetting("currency", "USD")) || "USD",
+    accountLabel: await getSetting("account_label", ""),
   };
 }

@@ -29,7 +29,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
             <Nav />
             <div className="sidebar-foot">
-              Data tersimpan lokal di <code>data/pipbook.db</code>
+              Data di Supabase ·{" "}
+              <a href="/api/logout" style={{ textDecoration: "underline" }}>
+                Keluar
+              </a>
             </div>
           </aside>
           <main className="main">{children}</main>

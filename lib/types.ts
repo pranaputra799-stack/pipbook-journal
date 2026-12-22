@@ -60,6 +60,7 @@ export type NewTrade = {
   profit: number;
   setup?: string | null;
   session?: string | null;
+  plan_followed?: number | null;
   notes?: string | null;
   screenshot?: string | null;
   emotion?: string | null;

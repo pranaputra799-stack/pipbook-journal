@@ -1,6 +1,5 @@
 import { countTrades } from "@/lib/trades";
-import { getSetting } from "@/lib/db";
-import { syncNow } from "@/app/actions";
+import { loadSettings } from "@/lib/db";
 import { ImportForm } from "@/components/import-form";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +10,8 @@ export default async function ImportPage({
   searchParams: Promise<{ ok?: string; err?: string }>;
 }) {
   const sp = await searchParams;
-  const total = countTrades();
-  const lastSync = getSetting("last_sync", "");
+  const total = await countTrades();
+  const { lastSync } = await loadSettings();
 
   return (
     <>
@@ -42,23 +41,21 @@ export default async function ImportPage({
           </p>
         </div>
         <div className="card">
-          <h2>AutoSync dari terminal MT5</h2>
+          <h2>Sync langsung dari MT5</h2>
           <p className="small muted">
-            Sync membaca riwayat dari terminal MT5 yang sedang login di PC ini (akun yang aktif di
-            terminal). Tanpa EA, tanpa investor password, tanpa export file.
+            Untuk menarik riwayat sekaligus (beserta spesifikasi simbol), jalankan di laptop:
+          </p>
+          <p className="small">
+            <code>npm run sync</code>
           </p>
           <p className="small muted">
-            Terakhir sync: <strong>{lastSync ? lastSync.replace("T", " ").slice(0, 16) : "belum pernah"}</strong>
+            Sync membaca terminal MT5 yang sedang login di laptop, lalu menulis langsung ke database
+            Supabase. Cukup <strong>sekali</strong>. Terakhir sync:{" "}
+            <strong>{lastSync ? lastSync.replace("T", " ").slice(0, 16) : "belum pernah"}</strong>
           </p>
-          <form action={syncNow}>
-            <button className="primary" type="submit">
-              Sync sekarang
-            </button>
-          </form>
-          <p className="small muted" style={{ marginTop: 10, marginBottom: 0 }}>
-            Sync cukup <strong>sekali</strong> untuk menarik riwayat lama. Setelah itu jurnal diisi
-            lewat bot Telegram (<code>npm run bot</code>), tanpa akses MT5 lagi. Spesifikasi simbol
-            ikut disimpan saat sync, supaya bot bisa hitung P/L.
+          <p className="small muted" style={{ marginBottom: 0 }}>
+            Setelah itu jurnal diisi lewat bot Telegram. Spesifikasi simbol ikut disimpan saat sync,
+            supaya bot bisa hitung P/L tanpa MT5.
           </p>
         </div>
       </div>
