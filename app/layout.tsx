@@ -21,9 +21,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div className="shell">
           <aside className="sidebar">
             <div className="brand">
-              <span className="dot" />
-              <div>
-                Pipbook
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="brand-logo" src="/logo-nexus-white.png" alt="Pipbook" />
+              <div className="brand-text">
+                <span className="brand-name">Pipbook</span>
                 <small>Jurnal trading MT5</small>
               </div>
             </div>

@@ -40,15 +40,15 @@ export function CalendarView({
 
   return (
     <div className="card">
-      <div className="row" style={{ justifyContent: "space-between", marginBottom: 14 }}>
-        <h2 style={{ margin: 0 }}>
+      <div className="card-title-row">
+        <h2>
           {new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("id-ID", {
             month: "long",
             year: "numeric",
             timeZone: "UTC",
           })}
         </h2>
-        <div className="small muted">
+        <div className="small muted cal-head-total">
           Total bulan ini:{" "}
           <strong className={monthTotal > 0 ? "pos" : monthTotal < 0 ? "neg" : "muted"}>
             {signed(monthTotal, currency)}
@@ -73,7 +73,7 @@ export function CalendarView({
           const cls = value === undefined ? "" : value > 0 ? "win" : value < 0 ? "loss" : "";
           const shown =
             mode === "pct"
-              ? `${pctValue > 0 ? "+" : ""}${pctValue.toFixed(2)}%`
+              ? `${pctValue > 0 ? "+" : ""}${pctValue.toFixed(2).replace(".", ",")}%`
               : signed(value ?? 0, currency);
           return (
             <div
@@ -82,7 +82,7 @@ export function CalendarView({
               title={
                 value === undefined
                   ? "Tidak ada trade"
-                  : `${signed(value, currency)} (${pctValue > 0 ? "+" : ""}${pctValue.toFixed(2)}%)`
+                  : `${signed(value, currency)} (${pctValue > 0 ? "+" : ""}${pctValue.toFixed(2).replace(".", ",")}%)`
               }
             >
               <div className="day">{day}</div>

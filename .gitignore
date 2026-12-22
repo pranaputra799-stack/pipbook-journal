@@ -7,3 +7,9 @@ data
 __pycache__/
 *.pyc
 .env*.local
+
+.freepi
+referensi
+logo-nexus
+logo-nexus.zip
+*_small.jpg

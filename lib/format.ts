@@ -13,7 +13,7 @@ export function signed(value: number, currency = "USD") {
 }
 
 export function pct(value: number) {
-  return `${value.toFixed(1)}%`;
+  return `${value.toFixed(1).replace(".", ",")}%`;
 }
 
 export function num(value: number | null | undefined, digits = 2) {

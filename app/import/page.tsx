@@ -27,7 +27,7 @@ export default async function ImportPage({
       {sp.ok ? <div className="banner">{sp.ok}</div> : null}
       {sp.err ? <div className="banner warn">{sp.err}</div> : null}
 
-      <div className="grid cols-2" style={{ marginBottom: 14 }}>
+      <div className="grid cols-2">
         <div className="card">
           <h2>Cara ekspor dari MT5</h2>
           <ol className="small muted" style={{ paddingLeft: 18, margin: 0, lineHeight: 1.9 }}>

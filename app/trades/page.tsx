@@ -31,14 +31,9 @@ export default async function TradesPage({
             {trades.length} trade · net {signed(s.net, currency)} · win rate {pct(s.winRate)}
           </p>
         </div>
-        <form className="row" method="get">
-          <input
-            name="symbol"
-            placeholder="Filter simbol"
-            defaultValue={sp.symbol ?? ""}
-            style={{ width: 150 }}
-          />
-          <select name="account" defaultValue={sp.account ?? ""} style={{ width: 160 }}>
+        <form className="row filter-form" method="get">
+          <input name="symbol" placeholder="Filter simbol" defaultValue={sp.symbol ?? ""} />
+          <select name="account" defaultValue={sp.account ?? ""}>
             <option value="">Semua akun</option>
             {accountOptions.map((a) => (
               <option key={a} value={a}>
@@ -53,9 +48,9 @@ export default async function TradesPage({
       {sp.ok ? <div className="banner">{sp.ok}</div> : null}
       {sp.err ? <div className="banner warn">{sp.err}</div> : null}
 
-      <details className="card" id="tambah" style={{ marginBottom: 14 }}>
-        <summary style={{ cursor: "pointer", fontWeight: 600 }}>+ Catat trade manual</summary>
-        <form action={addTrade} style={{ marginTop: 14 }}>
+      <details className="card" id="tambah">
+        <summary>Catat trade manual</summary>
+        <form action={addTrade}>
           <div className="form-grid">
             <div className="field">
               <label>Simbol</label>
@@ -152,8 +147,12 @@ export default async function TradesPage({
                   <th>Simbol</th>
                   <th>Arah</th>
                   <th style={{ textAlign: "right" }}>Lot</th>
-                  <th style={{ textAlign: "right" }}>Buka</th>
-                  <th style={{ textAlign: "right" }}>Tutup</th>
+                  <th className="hide-sm" style={{ textAlign: "right" }}>
+                    Buka
+                  </th>
+                  <th className="hide-sm" style={{ textAlign: "right" }}>
+                    Tutup
+                  </th>
                   <th className="hide-sm">Setup</th>
                   <th className="hide-sm">Review</th>
                   <th style={{ textAlign: "right" }}>Net P/L</th>
@@ -172,10 +171,10 @@ export default async function TradesPage({
                         <span className={`tag ${t.direction}`}>{t.direction.toUpperCase()}</span>
                       </td>
                       <td style={{ textAlign: "right" }}>{num(t.volume)}</td>
-                      <td style={{ textAlign: "right" }} className="muted">
+                      <td style={{ textAlign: "right" }} className="muted hide-sm">
                         {price(t.open_price, digits[t.symbol] ?? 2)}
                       </td>
-                      <td style={{ textAlign: "right" }} className="muted">
+                      <td style={{ textAlign: "right" }} className="muted hide-sm">
                         {price(t.close_price, digits[t.symbol] ?? 2)}
                       </td>
                       <td className="muted hide-sm">{t.setup ?? "—"}</td>

@@ -42,7 +42,7 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <div className="grid cols-4" style={{ marginBottom: 14 }}>
+      <div className="grid cols-4">
         <StatCard
           label="Net P/L"
           value={signed(s.net, currency)}
@@ -62,29 +62,29 @@ export default async function DashboardPage() {
         />
       </div>
 
-      <div className="card" style={{ marginBottom: 14 }}>
-        <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-          <h2 style={{ margin: 0 }}>Equity curve</h2>
+      <div className="card">
+        <div className="card-title-row">
+          <h2>Equity curve</h2>
           <span className="small muted">
             {bestDay ? `Hari terbaik ${bestDay[0]} · ${signed(bestDay[1], currency)}` : "Belum ada data harian"}
           </span>
         </div>
         <EquityChart points={series} />
-        <div className="row small muted" style={{ justifyContent: "space-between" }}>
+        <div className="row between small muted" style={{ marginTop: 8 }}>
           <span>Awal {money(series[0]?.balance ?? 0, currency)}</span>
           <span>Sekarang {money(balance, currency)}</span>
         </div>
       </div>
 
-      <div className="grid cols-3" style={{ marginBottom: 14 }}>
+      <div className="grid cols-3">
         <Breakdown title="Per simbol" rows={bySymbol} currency={currency} />
         <Breakdown title="Per setup" rows={bySetup} currency={currency} />
         <Breakdown title="Per sesi" rows={bySession} currency={currency} />
       </div>
 
       <div className="card">
-        <div className="row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
-          <h2 style={{ margin: 0 }}>Trade terakhir</h2>
+        <div className="card-title-row">
+          <h2>Trade terakhir</h2>
           <Link href="/trades" className="small muted">
             Lihat semua →
           </Link>
@@ -102,8 +102,8 @@ export default async function DashboardPage() {
                   <th>Tutup</th>
                   <th>Simbol</th>
                   <th>Arah</th>
-                  <th>Lot</th>
-                  <th>Setup</th>
+                  <th style={{ textAlign: "right" }}>Lot</th>
+                  <th className="hide-sm">Setup</th>
                   <th style={{ textAlign: "right" }}>Net P/L</th>
                 </tr>
               </thead>
@@ -119,8 +119,8 @@ export default async function DashboardPage() {
                       <td>
                         <span className={`tag ${t.direction}`}>{t.direction.toUpperCase()}</span>
                       </td>
-                      <td>{num(t.volume)}</td>
-                      <td className="muted">{t.setup ?? "—"}</td>
+                      <td style={{ textAlign: "right" }}>{num(t.volume)}</td>
+                      <td className="muted hide-sm">{t.setup ?? "—"}</td>
                       <td className={toneClass(v)} style={{ textAlign: "right", fontWeight: 600 }}>
                         {signed(v, currency)}
                       </td>
@@ -146,7 +146,7 @@ function Breakdown({
   currency: string;
 }) {
   return (
-    <div className="card">
+    <div className="card breakdown">
       <h2>{title}</h2>
       {rows.length === 0 ? (
         <p className="small muted">Belum ada data.</p>
@@ -155,9 +155,11 @@ function Breakdown({
           <tbody>
             {rows.map((r) => (
               <tr key={r.label}>
-                <td style={{ paddingLeft: 0 }}>{r.label}</td>
-                <td className="muted small">{pct(r.winRate)}</td>
-                <td className={`${toneClass(r.net)}`} style={{ textAlign: "right", fontWeight: 600 }}>
+                <td title={r.label}>{r.label}</td>
+                <td className="muted small" style={{ textAlign: "right" }}>
+                  {pct(r.winRate)}
+                </td>
+                <td className={toneClass(r.net)} style={{ textAlign: "right", fontWeight: 600 }}>
                   {signed(r.net, currency)}
                 </td>
               </tr>

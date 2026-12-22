@@ -24,7 +24,8 @@ export default async function SettingsPage({
 
       {sp.ok ? <div className="banner">{sp.ok}</div> : null}
 
-      <form action={saveSettings} className="card" style={{ maxWidth: 520 }}>
+      <div className="settings-grid">
+      <form action={saveSettings} className="card">
         <div className="field">
           <label>Modal awal (balance awal)</label>
           <input name="initial_balance" type="number" step="any" defaultValue={st.initialBalance} />
@@ -69,7 +70,8 @@ export default async function SettingsPage({
         </button>
       </form>
 
-      <div className="card" style={{ maxWidth: 520, marginTop: 14 }}>
+      <div className="settings-side">
+      <div className="card">
         <h2>Cara menyalakan bot</h2>
         <ol className="small muted" style={{ paddingLeft: 18, marginBottom: 10 }}>
           <li>
@@ -92,13 +94,15 @@ export default async function SettingsPage({
         </p>
       </div>
 
-      <div className="card" style={{ maxWidth: 520, marginTop: 14 }}>
+      <div className="card">
         <h2>Catatan versi</h2>
         <p className="small muted" style={{ marginBottom: 0 }}>
           Versi online: satu pengguna, masuk pakai password, data di Postgres Supabase, foto di
           Supabase Storage. Riwayat lama dimasukkan sekali lewat sync MT5. Trade baru diisi lewat bot
           Telegram dan dihitung P/L-nya dari spesifikasi simbol yang disimpan saat sync.
         </p>
+      </div>
+      </div>
       </div>
     </>
   );

@@ -51,7 +51,7 @@ export default async function CalendarPage({
             {entries.length} hari trading · total bulan ini{" "}
             <strong className={monthPct > 0 ? "pos" : monthPct < 0 ? "neg" : "muted"}>
               {monthPct > 0 ? "+" : ""}
-              {monthPct.toFixed(2)}%
+              {monthPct.toFixed(2).replace(".", ",")}%
             </strong>
             {best ? ` · terbaik ${best[0]}` : ""}
             {worst ? ` · terburuk ${worst[0]}` : ""}
@@ -87,7 +87,7 @@ export default async function CalendarPage({
         currency={currency}
       />
 
-      <div className="card" style={{ marginTop: 14 }}>
+      <div className="card">
         <h2>Semua hari trading</h2>
         {daily.size === 0 ? (
           <p className="small muted">Belum ada trade.</p>
@@ -121,7 +121,7 @@ export default async function CalendarPage({
                           style={{ textAlign: "right" }}
                         >
                           {p > 0 ? "+" : ""}
-                          {p.toFixed(2)}%
+                          {p.toFixed(2).replace(".", ",")}%
                         </td>
                       </tr>
                     );

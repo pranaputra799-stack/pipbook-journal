@@ -7,7 +7,7 @@ const items = [
   { href: "/", label: "Dashboard", ico: "◧" },
   { href: "/trades", label: "Trade", ico: "⇅" },
   { href: "/jurnal", label: "Jurnal", ico: "✎" },
-  { href: "/calendar", label: "Kalender P/L", ico: "▦" },
+  { href: "/calendar", label: "Kalender", ico: "▦" },
   { href: "/import", label: "Import MT5", ico: "⤓" },
   { href: "/settings", label: "Pengaturan", ico: "⚙" },
 ];

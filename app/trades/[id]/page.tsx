@@ -5,6 +5,7 @@ import { loadSettings } from "@/lib/db";
 import { getTrade, sessionOf, symbolDigits } from "@/lib/trades";
 import { dateTime, money, num, price as fmtPrice, signed, toneClass } from "@/lib/format";
 import { EMOTIONS, netPnl } from "@/lib/types";
+import SharePnlButton from "@/components/share-pnl";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export default async function TradeDetailPage({
   const trade = await getTrade(Number(id));
   if (!trade) notFound();
 
-  const { currency } = await loadSettings();
+  const { currency, accountLabel } = await loadSettings();
   const digits = (await symbolDigits())[trade.symbol] ?? 2;
   const v = netPnl(trade);
   const priceDiff =
@@ -52,9 +53,13 @@ export default async function TradeDetailPage({
           </p>
         </div>
         <div className="row">
-          <span className={`card ${toneClass(v)}`} style={{ fontWeight: 700, fontSize: 18 }}>
-            {signed(v, currency)}
-          </span>
+          <span className={`pnl-chip ${toneClass(v)}`}>{signed(v, currency)}</span>
+          <SharePnlButton
+            trade={trade}
+            currency={currency}
+            digits={digits}
+            account={accountLabel}
+          />
           <form action={deleteTrade}>
             <input type="hidden" name="id" value={trade.id} />
             <button className="danger" type="submit">
@@ -66,7 +71,7 @@ export default async function TradeDetailPage({
 
       {sp.ok ? <div className="banner">{sp.ok}</div> : null}
 
-      <div className="grid cols-2" style={{ marginBottom: 14 }}>
+      <div className="grid cols-2">
         <div className="card">
           <h2>Detail eksekusi</h2>
           <table>
