@@ -9,8 +9,10 @@ import { EquityChart } from "@/components/equity-chart";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const { currency, initialBalance, accountLabel } = await loadSettings();
-  const trades = await allTrades();
+  const [{ currency, initialBalance, accountLabel }, trades] = await Promise.all([
+    loadSettings(),
+    allTrades(),
+  ]);
   const s = overview(trades);
   const series = equitySeries(trades, initialBalance);
   const balance = series[series.length - 1]?.balance ?? initialBalance;

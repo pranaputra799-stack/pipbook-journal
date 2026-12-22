@@ -16,9 +16,10 @@ export default async function CalendarPage({
   const year = Number(sp.y) || now.getFullYear();
   const month = Number(sp.m) || now.getMonth() + 1;
   const mode: "money" | "pct" = sp.u === "pct" ? "pct" : "money";
-  const { currency, initialBalance } = await loadSettings();
-
-  const trades = await allTrades();
+  const [{ currency, initialBalance }, trades] = await Promise.all([
+    loadSettings(),
+    allTrades(),
+  ]);
   const daily = dailyPnl(trades);
 
   // Persen harian dihitung dari saldo sebelum hari itu, bukan dari modal awal,

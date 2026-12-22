@@ -9,9 +9,11 @@ export default async function SettingsPage({
   searchParams: Promise<{ ok?: string }>;
 }) {
   const sp = await searchParams;
-  const st = await loadSettings();
-  const token = await getSetting("telegram_token", "");
-  const botChat = await getSetting("telegram_chat_id", "");
+  const [st, token, botChat] = await Promise.all([
+    loadSettings(),
+    getSetting("telegram_token", ""),
+    getSetting("telegram_chat_id", ""),
+  ]);
 
   return (
     <>

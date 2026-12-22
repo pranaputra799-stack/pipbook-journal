@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { getSetting, query, setSetting } from "@/lib/db";
 import { insertTrade, getTrade } from "@/lib/trades";
@@ -47,6 +47,7 @@ export async function addTrade(fd: FormData) {
     source: "manual",
   });
 
+  revalidateTag("trades");
   revalidatePath("/");
   revalidatePath("/trades");
   revalidatePath("/calendar");
@@ -72,6 +73,7 @@ export async function saveReview(fd: FormData) {
       id,
     ],
   );
+  revalidateTag("trades");
   revalidatePath(`/trades/${id}`);
   revalidatePath("/");
   redirect(`/trades/${id}?ok=Review%20disimpan`);
@@ -80,6 +82,7 @@ export async function saveReview(fd: FormData) {
 export async function deleteTrade(fd: FormData) {
   const id = Number(str(fd, "id"));
   await query("delete from trades where id = $1", [id]);
+  revalidateTag("trades");
   revalidatePath("/");
   revalidatePath("/trades");
   revalidatePath("/calendar");
@@ -117,6 +120,7 @@ export async function importMt5(fd: FormData) {
     added++;
   }
 
+  revalidateTag("trades");
   revalidatePath("/");
   revalidatePath("/trades");
   revalidatePath("/calendar");
@@ -130,6 +134,7 @@ export async function saveSettings(fd: FormData) {
   await setSetting("account_label", str(fd, "account_label"));
   await setSetting("telegram_token", str(fd, "telegram_token"));
   await setSetting("app_url", str(fd, "app_url"));
+  revalidateTag("settings");
   revalidatePath("/");
   revalidatePath("/settings");
   redirect("/settings?ok=Pengaturan%20disimpan");

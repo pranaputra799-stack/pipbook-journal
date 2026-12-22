@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { Pool } from "pg";
 
 const globalForPg = globalThis as unknown as { __pgPool?: Pool };
@@ -49,10 +50,14 @@ export async function queryOne<T = Record<string, unknown>>(
   return rows[0];
 }
 
-export async function getSetting(key: string, fallback = "") {
-  const row = await queryOne<{ value: string }>("select value from settings where key = $1", [key]);
-  return row?.value ?? fallback;
-}
+export const getSetting = unstable_cache(
+  async (key: string, fallback = "") => {
+    const row = await queryOne<{ value: string }>("select value from settings where key = $1", [key]);
+    return row?.value ?? fallback;
+  },
+  ["setting"],
+  { tags: ["settings"], revalidate: 300 },
+);
 
 export async function setSetting(key: string, value: string) {
   await query(
@@ -71,15 +76,19 @@ export type AppSettings = {
 };
 
 /** Baca semua setting yang dipakai halaman sekaligus (satu query). */
-export async function loadSettings(): Promise<AppSettings> {
-  const rows = await query<{ key: string; value: string }>("select key, value from settings");
-  const map = new Map(rows.map((r) => [r.key, r.value]));
-  const get = (k: string, def = "") => map.get(k) ?? def;
-  return {
-    currency: get("currency", "USD") || "USD",
-    initialBalance: Number(get("initial_balance", "0")) || 0,
-    accountLabel: get("account_label", ""),
-    lastSync: get("last_sync", ""),
-    appUrl: get("app_url", ""),
-  };
-}
+export const loadSettings = unstable_cache(
+  async (): Promise<AppSettings> => {
+    const rows = await query<{ key: string; value: string }>("select key, value from settings");
+    const map = new Map(rows.map((r) => [r.key, r.value]));
+    const get = (k: string, def = "") => map.get(k) ?? def;
+    return {
+      currency: get("currency", "USD") || "USD",
+      initialBalance: Number(get("initial_balance", "0")) || 0,
+      accountLabel: get("account_label", ""),
+      lastSync: get("last_sync", ""),
+      appUrl: get("app_url", ""),
+    };
+  },
+  ["app-settings"],
+  { tags: ["settings"], revalidate: 300 },
+);

@@ -21,8 +21,11 @@ export default async function TradeDetailPage({
   const trade = await getTrade(Number(id));
   if (!trade) notFound();
 
-  const { currency, accountLabel } = await loadSettings();
-  const digits = (await symbolDigits())[trade.symbol] ?? 2;
+  const [{ currency, accountLabel }, digitsMap] = await Promise.all([
+    loadSettings(),
+    symbolDigits(),
+  ]);
+  const digits = digitsMap[trade.symbol] ?? 2;
   const v = netPnl(trade);
   const priceDiff =
     trade.open_price !== null && trade.close_price !== null

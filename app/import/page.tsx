@@ -10,8 +10,7 @@ export default async function ImportPage({
   searchParams: Promise<{ ok?: string; err?: string }>;
 }) {
   const sp = await searchParams;
-  const total = await countTrades();
-  const { lastSync } = await loadSettings();
+  const [total, { lastSync }] = await Promise.all([countTrades(), loadSettings()]);
 
   return (
     <>

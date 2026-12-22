@@ -13,11 +13,13 @@ export default async function TradesPage({
   searchParams: Promise<{ symbol?: string; account?: string; ok?: string; err?: string }>;
 }) {
   const sp = await searchParams;
-  const { currency } = await loadSettings();
-  const trades = await listTrades({ symbol: sp.symbol, account: sp.account });
-  const digits = await symbolDigits();
-  const accountOptions = await accounts();
-  const symbolOptions = await symbols();
+  const [{ currency }, trades, digits, accountOptions, symbolOptions] = await Promise.all([
+    loadSettings(),
+    listTrades({ symbol: sp.symbol, account: sp.account }),
+    symbolDigits(),
+    accounts(),
+    symbols(),
+  ]);
   const s = overview(trades);
   const now = new Date();
   const localNow = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);

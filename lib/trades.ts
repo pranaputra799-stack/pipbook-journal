@@ -1,29 +1,50 @@
+import { revalidateTag, unstable_cache } from "next/cache";
 import { query, queryOne } from "./db";
 import { netPnl, type NewTrade, type Trade } from "./types";
 
+const cachedListTrades = unstable_cache(
+  async (symbol: string, account: string, limit: number) => {
+    const where: string[] = [];
+    const args: unknown[] = [];
+    if (symbol) {
+      args.push(`%${symbol.toUpperCase()}%`);
+      where.push(`symbol like $${args.length}`);
+    }
+    if (account) {
+      args.push(account);
+      where.push(`account = $${args.length}`);
+    }
+    args.push(limit);
+    const sql = `select * from trades ${where.length ? "where " + where.join(" and ") : ""}
+      order by close_time desc, id desc limit $${args.length}`;
+    return query<Trade>(sql, args);
+  },
+  ["list-trades"],
+  { tags: ["trades"], revalidate: 60 },
+);
+
 export async function listTrades(opts: { symbol?: string; account?: string; limit?: number } = {}) {
-  const where: string[] = [];
-  const args: unknown[] = [];
-  if (opts.symbol) {
-    args.push(`%${opts.symbol.toUpperCase()}%`);
-    where.push(`symbol like $${args.length}`);
-  }
-  if (opts.account) {
-    args.push(opts.account);
-    where.push(`account = $${args.length}`);
-  }
-  args.push(opts.limit ?? 500);
-  const sql = `select * from trades ${where.length ? "where " + where.join(" and ") : ""}
-    order by close_time desc, id desc limit $${args.length}`;
-  return query<Trade>(sql, args);
+  return cachedListTrades(opts.symbol ?? "", opts.account ?? "", opts.limit ?? 500);
 }
+
+const cachedAllTrades = unstable_cache(
+  async () => query<Trade>("select * from trades order by close_time asc, id asc"),
+  ["all-trades"],
+  { tags: ["trades"], revalidate: 60 },
+);
 
 export async function allTrades() {
-  return query<Trade>("select * from trades order by close_time asc, id asc");
+  return cachedAllTrades();
 }
 
+const cachedGetTrade = unstable_cache(
+  async (id: number) => queryOne<Trade>("select * from trades where id = $1", [id]),
+  ["get-trade"],
+  { tags: ["trades"], revalidate: 60 },
+);
+
 export async function getTrade(id: number) {
-  return queryOne<Trade>("select * from trades where id = $1", [id]);
+  return cachedGetTrade(id);
 }
 
 export async function insertTrade(t: NewTrade) {
@@ -58,63 +79,110 @@ export async function insertTrade(t: NewTrade) {
       new Date().toISOString(),
     ],
   );
+  revalidateTag("trades");
   return Number(rows[0].id);
 }
 
 /** Jumlah desimal harga per simbol, dari tabel hasil sync MT5. */
-export async function symbolDigits(): Promise<Record<string, number>> {
-  const map: Record<string, number> = {};
-  try {
-    const rows = await query<{ name: string; digits: number | null }>("select name, digits from symbols");
-    for (const r of rows) map[r.name] = r.digits ?? 2;
-  } catch {
-    // tabel symbols belum ada: pakai default 2
-  }
-  return map;
-}
+export const symbolDigits = unstable_cache(
+  async (): Promise<Record<string, number>> => {
+    const map: Record<string, number> = {};
+    try {
+      const rows = await query<{ name: string; digits: number | null }>("select name, digits from symbols");
+      for (const r of rows) map[r.name] = r.digits ?? 2;
+    } catch {
+      // tabel symbols belum ada: pakai default 2
+    }
+    return map;
+  },
+  ["symbol-digits"],
+  { tags: ["symbols"], revalidate: 3600 },
+);
 
 /** Spesifikasi satu simbol untuk hitung P/L dari bot. */
-export async function symbolSpec(name: string) {
-  return queryOne<{
-    name: string;
-    digits: number | null;
-    tick_size: number | null;
-    tick_value: number | null;
-    contract_size: number | null;
-  }>("select name, digits, tick_size, tick_value, contract_size from symbols where name = $1", [name]);
-}
+export const symbolSpec = unstable_cache(
+  async (name: string) =>
+    queryOne<{
+      name: string;
+      digits: number | null;
+      tick_size: number | null;
+      tick_value: number | null;
+      contract_size: number | null;
+    }>("select name, digits, tick_size, tick_value, contract_size from symbols where name = $1", [name]),
+  ["symbol-spec"],
+  { tags: ["symbols"], revalidate: 3600 },
+);
+
+const cachedTelegramTrades = unstable_cache(
+  async (limit: number) =>
+    query<Trade>(
+      `select * from trades where source = 'telegram' or screenshot is not null
+       order by created_at desc limit $1`,
+      [limit],
+    ),
+  ["telegram-trades"],
+  { tags: ["trades"], revalidate: 60 },
+);
 
 export async function telegramTrades(limit = 100) {
-  return query<Trade>(
-    `select * from trades where source = 'telegram' or screenshot is not null
-     order by created_at desc limit $1`,
-    [limit],
-  );
+  return cachedTelegramTrades(limit);
 }
+
+const cachedCountTrades = unstable_cache(
+  async () => {
+    const r = await queryOne<{ n: number }>("select count(*)::int as n from trades");
+    return r?.n ?? 0;
+  },
+  ["count-trades"],
+  { tags: ["trades"], revalidate: 60 },
+);
 
 export async function countTrades() {
-  const r = await queryOne<{ n: number }>("select count(*)::int as n from trades");
-  return r?.n ?? 0;
+  return cachedCountTrades();
 }
+
+const cachedAccounts = unstable_cache(
+  async () => {
+    const rows = await query<{ account: string }>(
+      "select distinct account from trades where account is not null order by account",
+    );
+    return rows.map((r) => r.account);
+  },
+  ["accounts"],
+  { tags: ["trades"], revalidate: 60 },
+);
 
 export async function accounts() {
-  const rows = await query<{ account: string }>(
-    "select distinct account from trades where account is not null order by account",
-  );
-  return rows.map((r) => r.account);
+  return cachedAccounts();
 }
+
+const cachedSymbols = unstable_cache(
+  async () => {
+    const rows = await query<{ symbol: string }>("select distinct symbol from trades order by symbol");
+    return rows.map((r) => r.symbol);
+  },
+  ["symbols-list"],
+  { tags: ["trades"], revalidate: 60 },
+);
 
 export async function symbols() {
-  const rows = await query<{ symbol: string }>("select distinct symbol from trades order by symbol");
-  return rows.map((r) => r.symbol);
+  return cachedSymbols();
 }
 
+const cachedTopSymbols = unstable_cache(
+  async (limit: number) => {
+    const rows = await query<{ symbol: string }>(
+      "select symbol, count(*) as n from trades group by symbol order by n desc limit $1",
+      [limit],
+    );
+    return rows.map((r) => r.symbol);
+  },
+  ["top-symbols"],
+  { tags: ["trades"], revalidate: 60 },
+);
+
 export async function topSymbols(limit = 9) {
-  const rows = await query<{ symbol: string }>(
-    "select symbol, count(*) as n from trades group by symbol order by n desc limit $1",
-    [limit],
-  );
-  return rows.map((r) => r.symbol);
+  return cachedTopSymbols(limit);
 }
 
 /** Aggregated numbers used by the dashboard. */

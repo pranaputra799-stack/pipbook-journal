@@ -9,9 +9,11 @@ import { netPnl } from "@/lib/types";
 export const dynamic = "force-dynamic";
 
 export default async function JournalPage() {
-  const trades = await telegramTrades(120);
-  const digitsMap = await symbolDigits();
-  const { currency, lastSync, accountLabel } = await loadSettings();
+  const [trades, digitsMap, { currency, lastSync, accountLabel }] = await Promise.all([
+    telegramTrades(120),
+    symbolDigits(),
+    loadSettings(),
+  ]);
 
   return (
     <>
