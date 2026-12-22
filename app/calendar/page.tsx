@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { loadSettings } from "@/lib/db";
 import { allTrades, dailyPnl } from "@/lib/trades";
-import { CalendarView } from "@/components/calendar-view";
+import { CalendarView, type CalendarTrade } from "@/components/calendar-view";
 import { money, signed } from "@/lib/format";
+import { netPnl } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,20 @@ export default async function CalendarPage({
     allTrades(),
   ]);
   const daily = dailyPnl(trades);
+
+  const tradesByDay: Record<string, CalendarTrade[]> = {};
+  for (const t of trades) {
+    const day = t.close_time.slice(0, 10);
+    (tradesByDay[day] ??= []).push({
+      id: t.id,
+      symbol: t.symbol,
+      direction: t.direction,
+      volume: t.volume,
+      close_time: t.close_time,
+      net: netPnl(t),
+      setup: t.setup,
+    });
+  }
 
   // Persen harian dihitung dari saldo sebelum hari itu, bukan dari modal awal,
   // supaya angka tetap masuk akal saat saldo sudah berubah banyak.
@@ -82,8 +97,9 @@ export default async function CalendarPage({
       <CalendarView
         year={year}
         month={month}
-        daily={daily}
-        pctByDay={pctByDay}
+        daily={Object.fromEntries(daily.entries())}
+        pctByDay={Object.fromEntries(pctByDay.entries())}
+        tradesByDay={tradesByDay}
         mode={mode}
         currency={currency}
       />

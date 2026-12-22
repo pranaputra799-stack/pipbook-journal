@@ -1,22 +1,70 @@
-import { money, signed } from "@/lib/format";
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { num, signed } from "@/lib/format";
 
 const DOW = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+
+export type CalendarTrade = {
+  id: number;
+  symbol: string;
+  direction: "buy" | "sell";
+  volume: number;
+  close_time: string;
+  net: number;
+  setup: string | null;
+};
+
+function pctLabel(value: number) {
+  return `${value > 0 ? "+" : ""}${value.toFixed(2).replace(".", ",")}%`;
+}
+
+function dayTitle(key: string) {
+  const d = new Date(`${key}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return key;
+  return d.toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
 
 export function CalendarView({
   year,
   month, // 1-12
   daily,
   pctByDay,
+  tradesByDay,
   mode,
   currency,
 }: {
   year: number;
   month: number;
-  daily: Map<string, number>;
-  pctByDay: Map<string, number>;
+  daily: Record<string, number>;
+  pctByDay: Record<string, number>;
+  tradesByDay: Record<string, CalendarTrade[]>;
   mode: "money" | "pct";
   currency: string;
 }) {
+  const [selected, setSelected] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelected(null);
+    };
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [selected]);
+
   const first = new Date(Date.UTC(year, month - 1, 1));
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   // Monday-first offset
@@ -31,70 +79,145 @@ export function CalendarView({
   let monthTotal = 0;
   let green = 0;
   let red = 0;
-  for (const [day, value] of daily) {
+  for (const [day, value] of Object.entries(daily)) {
     if (!day.startsWith(prefix)) continue;
     monthTotal += value;
     if (value > 0) green++;
     else if (value < 0) red++;
   }
 
+  const selectedTrades = selected ? (tradesByDay[selected] ?? []) : [];
+  const selectedNet = selected ? (daily[selected] ?? 0) : 0;
+  const selectedPct = selected ? (pctByDay[selected] ?? 0) : 0;
+
   return (
-    <div className="card">
-      <div className="card-title-row">
-        <h2>
-          {new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("id-ID", {
-            month: "long",
-            year: "numeric",
-            timeZone: "UTC",
-          })}
-        </h2>
-        <div className="small muted cal-head-total">
-          Total bulan ini:{" "}
-          <strong className={monthTotal > 0 ? "pos" : monthTotal < 0 ? "neg" : "muted"}>
-            {signed(monthTotal, currency)}
-          </strong>{" "}
-          · {green} hari profit · {red} hari loss
+    <>
+      <div className="card">
+        <div className="card-title-row">
+          <h2>
+            {new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("id-ID", {
+              month: "long",
+              year: "numeric",
+              timeZone: "UTC",
+            })}
+          </h2>
+          <div className="small muted cal-head-total">
+            Total bulan ini:{" "}
+            <strong className={monthTotal > 0 ? "pos" : monthTotal < 0 ? "neg" : "muted"}>
+              {signed(monthTotal, currency)}
+            </strong>{" "}
+            · {green} hari profit · {red} hari loss
+          </div>
         </div>
+
+        <div className="cal-grid" style={{ marginBottom: 6 }}>
+          {DOW.map((d) => (
+            <div key={d} className="cal-dow">
+              {d}
+            </div>
+          ))}
+        </div>
+        <div className="cal-grid">
+          {cells.map((day, i) => {
+            if (day === null) return <div key={`b${i}`} className="cal-cell blank" />;
+            const key = `${prefix}-${String(day).padStart(2, "0")}`;
+            const value = daily[key];
+            const pctValue = pctByDay[key] ?? 0;
+            const cls = value === undefined ? "" : value > 0 ? "win" : value < 0 ? "loss" : "";
+            const shown =
+              mode === "pct"
+                ? pctLabel(pctValue)
+                : signed(value ?? 0, currency);
+            return (
+              <button
+                key={key}
+                type="button"
+                className={`cal-cell clickable ${cls}`}
+                onClick={() => setSelected(key)}
+                title={
+                  value === undefined
+                    ? "Tidak ada trade"
+                    : `${signed(value, currency)} (${pctLabel(pctValue)})`
+                }
+              >
+                <span className="day">{day}</span>
+                {value !== undefined ? (
+                  <span className={`pnl ${value > 0 ? "pos" : value < 0 ? "neg" : "muted"}`}>
+                    {shown}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+        <p className="small muted cal-hint">Klik tanggal untuk melihat detail trade hari itu.</p>
       </div>
 
-      <div className="cal-grid" style={{ marginBottom: 6 }}>
-        {DOW.map((d) => (
-          <div key={d} className="cal-dow">
-            {d}
-          </div>
-        ))}
-      </div>
-      <div className="cal-grid">
-        {cells.map((day, i) => {
-          if (day === null) return <div key={`b${i}`} className="cal-cell blank" />;
-          const key = `${prefix}-${String(day).padStart(2, "0")}`;
-          const value = daily.get(key);
-          const pctValue = pctByDay.get(key) ?? 0;
-          const cls = value === undefined ? "" : value > 0 ? "win" : value < 0 ? "loss" : "";
-          const shown =
-            mode === "pct"
-              ? `${pctValue > 0 ? "+" : ""}${pctValue.toFixed(2).replace(".", ",")}%`
-              : signed(value ?? 0, currency);
-          return (
-            <div
-              key={key}
-              className={`cal-cell ${cls}`}
-              title={
-                value === undefined
-                  ? "Tidak ada trade"
-                  : `${signed(value, currency)} (${pctValue > 0 ? "+" : ""}${pctValue.toFixed(2).replace(".", ",")}%)`
-              }
-            >
-              <div className="day">{day}</div>
-              {value !== undefined ? (
-                <div className={`pnl ${value > 0 ? "pos" : value < 0 ? "neg" : "muted"}`}>
-                  {shown}
-                </div>
-              ) : null}
+      {selected ? (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelected(null);
+          }}
+        >
+          <div className="modal" role="dialog" aria-modal="true" aria-label={`Trade ${selected}`}>
+            <div className="modal-head">
+              <div>
+                <h2 style={{ margin: 0 }}>{dayTitle(selected)}</h2>
+                <p className="sub">
+                  {selectedTrades.length} trade · net{" "}
+                  <strong className={selectedNet > 0 ? "pos" : selectedNet < 0 ? "neg" : "muted"}>
+                    {signed(selectedNet, currency)}
+                  </strong>{" "}
+                  ({pctLabel(selectedPct)})
+                </p>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                onClick={() => setSelected(null)}
+                aria-label="Tutup"
+              >
+                ✕
+              </button>
             </div>
-          );
-        })}
-      </div>
-    </div>
+
+            {selectedTrades.length === 0 ? (
+              <div className="empty">Tidak ada trade yang ditutup pada tanggal ini.</div>
+            ) : (
+              <div className="modal-list">
+                {selectedTrades.map((t) => (
+                  <Link key={t.id} href={`/trades/${t.id}`} className="modal-trade">
+                    <div className="modal-trade-main">
+                      <div className="modal-trade-top">
+                        <strong>{t.symbol}</strong>
+                        <span className={`tag ${t.direction}`}>{t.direction.toUpperCase()}</span>
+                      </div>
+                      <div className="small muted">
+                        {t.close_time.slice(11, 16)} · {num(t.volume)} lot
+                        {t.setup ? ` · ${t.setup}` : ""}
+                      </div>
+                    </div>
+                    <span className={`modal-trade-pnl ${t.net > 0 ? "pos" : t.net < 0 ? "neg" : "muted"}`}>
+                      {signed(t.net, currency)}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+
+            <div className="modal-foot">
+              <Link className="btn" href={`/trades`} onClick={() => setSelected(null)}>
+                Semua trade
+              </Link>
+              <button className="btn btn-primary" type="button" onClick={() => setSelected(null)}>
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }
