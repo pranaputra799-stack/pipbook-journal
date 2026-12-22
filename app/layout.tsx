@@ -1,0 +1,40 @@
+import type { Metadata, Viewport } from "next";
+import "./globals.css";
+import { Nav } from "@/components/nav";
+
+export const metadata: Metadata = {
+  title: "Pipbook — Jurnal Trading MT5",
+  description:
+    "Pipbook: jurnal trading MT5 dengan sync sekali, isi harian lewat bot Telegram, statistik, kalender P/L, dan review trade.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#080b11",
+  width: "device-width",
+  initialScale: 1,
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="id">
+      <body>
+        <div className="shell">
+          <aside className="sidebar">
+            <div className="brand">
+              <span className="dot" />
+              <div>
+                Pipbook
+                <small>Jurnal trading MT5</small>
+              </div>
+            </div>
+            <Nav />
+            <div className="sidebar-foot">
+              Data tersimpan lokal di <code>data/pipbook.db</code>
+            </div>
+          </aside>
+          <main className="main">{children}</main>
+        </div>
+      </body>
+    </html>
+  );
+}

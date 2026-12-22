@@ -1,0 +1,9 @@
+node_modules
+.next
+data
+.venv
+.shots
+*.log
+__pycache__/
+*.pyc
+.env*.local

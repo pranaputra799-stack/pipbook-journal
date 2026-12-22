@@ -1,0 +1,25 @@
+{
+  "name": "pipbook",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "sync": ".venv/Scripts/python.exe scripts/mt5_sync.py",
+    "bot": ".venv/Scripts/python.exe scripts/telegram_bot.py"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.1",
+    "next": "^15.5.31",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}
