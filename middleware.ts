@@ -1,6 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/api/login", "/api/telegram"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/api/login",
+  "/api/telegram",
+  "/icon.png",
+  "/apple-icon.png",
+  "/favicon.ico",
+];
 
 function tokenFor(password: string) {
   // sha256("pipbook:" + password) dihitung di edge runtime.
