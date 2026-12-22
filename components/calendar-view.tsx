@@ -155,13 +155,43 @@ export function CalendarView({
 
       {selected ? (
         <div
-          className="modal-backdrop"
-          role="presentation"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSelected(null);
-          }}
-        >
-          <div className="modal" role="dialog" aria-modal="true" aria-label={`Trade ${selected}`}>
+              className="modal-backdrop"
+              role="presentation"
+              style={{
+                position: "fixed",
+                inset: 0,
+                zIndex: 100,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: 18,
+                background: "rgba(3,6,12,0.66)",
+                backdropFilter: "blur(3px)",
+              }}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setSelected(null);
+              }}
+            >
+              <div
+                className="modal"
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Trade ${selected}`}
+                style={{
+                  width: "min(560px, 100%)",
+                  maxHeight: "82vh",
+                  overflow: "auto",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 12,
+                  padding: 18,
+                  borderRadius: 16,
+                  border: "1px solid #1e2a3d",
+                  background: "#101724",
+                  color: "#e6edf6",
+                  boxShadow: "0 24px 60px rgba(0,0,0,0.55)",
+                }}
+              >
             <div className="modal-head">
               <div>
                 <h2 style={{ margin: 0 }}>{dayTitle(selected)}</h2>
@@ -215,7 +245,7 @@ export function CalendarView({
                 Tutup
               </button>
             </div>
-          </div>
+              </div>
         </div>
       ) : null}
     </>
