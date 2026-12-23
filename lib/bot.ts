@@ -1,6 +1,8 @@
 import sharp from "sharp";
+import { revalidatePath } from "next/cache";
 import { getSetting, query, queryOne, setSetting } from "./db";
-import { insertTrade, symbolSpec, topSymbols } from "./trades";
+import { getTrade, insertTrade, topSymbols, updateBotTrade } from "./trades";
+import { calcProfit } from "./pnl";
 import { EMOTIONS } from "./types";
 import { uploadChart } from "./storage";
 
@@ -35,6 +37,8 @@ type Data = {
   notes?: string;
   profit?: number;
   profit_note?: string;
+  edit_id?: number;
+  recalc?: boolean;
 };
 
 type Keyboard = { inline_keyboard: { text: string; callback_data: string }[][] };
@@ -124,28 +128,7 @@ async function downloadPhoto(fileId: string, chatId: string, messageId: number) 
   return uploadChart(body, name);
 }
 
-// ------------------------------------------------------------------ P/L
-
-async function calcProfit(
-  symbol: string,
-  direction: "buy" | "sell",
-  volume: number,
-  openPrice: number,
-  closePrice: number,
-) {
-  const spec = await symbolSpec(symbol);
-  const diff = direction === "buy" ? closePrice - openPrice : openPrice - closePrice;
-  if (spec?.tick_size && spec?.tick_value) {
-    return {
-      profit: Math.round((diff / spec.tick_size) * spec.tick_value * volume * 100) / 100,
-      note: "akurat",
-    };
-  }
-  if (spec?.contract_size) {
-    return { profit: Math.round(diff * spec.contract_size * volume * 100) / 100, note: "perkiraan" };
-  }
-  return { profit: 0, note: "tidak diketahui" };
-}
+// ------------------------------------------------------------------ P/L (lihat lib/pnl.ts)
 
 // ------------------------------------------------------------------ wizard
 
@@ -212,8 +195,10 @@ async function askNotes(chatId: string) {
 
 async function showSummary(chatId: string, data: Data) {
   const currency = await getSetting("currency", "USD");
+  const isEdit = Boolean(data.edit_id);
+  const title = isEdit ? `<b>Edit jurnal #${data.edit_id}</b>` : "<b>Ringkasan jurnal</b>";
   const lines = [
-    "<b>Ringkasan jurnal</b>",
+    title,
     `Simbol: <b>${data.symbol}</b> ${(data.direction ?? "").toUpperCase()}`,
     `Entry: ${data.open_price}`,
   ];
@@ -223,7 +208,7 @@ async function showSummary(chatId: string, data: Data) {
     lines.push(`P/L: <b>${p >= 0 ? "+" : ""}${p.toFixed(2)} ${currency}</b> (${data.profit_note ?? "-"})`);
   } else {
     lines.push("Exit: belum (posisi terbuka)");
-    lines.push("P/L: dicatat 0, isi nanti di web");
+    lines.push("P/L: dicatat 0, bisa diisi nanti lewat tombol Edit");
   }
   lines.push(
     `Lot: ${data.volume}`,
@@ -232,7 +217,32 @@ async function showSummary(chatId: string, data: Data) {
     `Ikut plan: ${data.plan_followed === 1 ? "Ya" : data.plan_followed === 0 ? "Tidak" : "-"}`,
     `Catatan: ${data.notes || "-"}`,
   );
-  await send(chatId, lines.join("\n"), kb([["Simpan", "final:save"], ["Batal", "final:cancel"]]));
+  await send(
+    chatId,
+    lines.join("\n"),
+    kb([[`Batal`, "final:cancel"], ["Edit", "edit:menu"], ["Simpan", "final:save"]]),
+  );
+}
+
+async function showEditMenu(chatId: string, data: Data) {
+  await saveSession(chatId, "edit_menu", data);
+  await send(
+    chatId,
+    "<b>Edit bagian mana?</b>\nPilih salah satu, lalu ikuti pesannya.",
+    kb([
+      [["Simbol", "edit:symbol"], ["Arah", "edit:dir"], ["Status", "edit:status"]],
+      [["Entry", "edit:entry"], ["Exit", "edit:exit"], ["Lot", "edit:lot"]],
+      [["Setup", "edit:setup"], ["Emosi", "edit:emotion"]],
+      [["Ikut plan", "edit:plan"], ["Catatan", "edit:notes"]],
+      [["Kembali ke ringkasan", "edit:back"]],
+    ]),
+  );
+}
+
+function chunkPairs<T>(items: T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += 2) out.push(items.slice(i, i + 2));
+  return out;
 }
 
 function toNumber(text: string) {
@@ -242,15 +252,19 @@ function toNumber(text: string) {
 
 async function finishAndSummarize(chatId: string, data: Data) {
   if (data.close_price !== undefined && data.close_price !== null) {
-    const { profit, note } = await calcProfit(
-      data.symbol!,
-      data.direction!,
-      data.volume!,
-      data.open_price!,
-      data.close_price,
-    );
-    data.profit = profit;
-    data.profit_note = note;
+    // Saat mengedit trade lama, hanya hitung ulang P/L kalau harga/lot/arah diubah.
+    if (!data.edit_id || data.recalc) {
+      const { profit, note } = await calcProfit(
+        data.symbol!,
+        data.direction!,
+        data.volume!,
+        data.open_price!,
+        data.close_price,
+      );
+      data.profit = profit;
+      data.profit_note = note;
+      data.recalc = false;
+    }
   } else {
     data.profit = 0;
   }
@@ -260,6 +274,21 @@ async function finishAndSummarize(chatId: string, data: Data) {
 
 async function saveTrade(data: Data) {
   const now = new Date().toISOString().slice(0, 19);
+  if (data.edit_id) {
+    await updateBotTrade(data.edit_id, {
+      symbol: data.symbol!,
+      direction: data.direction!,
+      volume: data.volume!,
+      open_price: data.open_price!,
+      close_price: data.close_price ?? null,
+      profit: data.close_price != null ? (data.profit ?? 0) : 0,
+      setup: data.setup ?? null,
+      emotion: data.emotion ?? null,
+      plan_followed: data.plan_followed ?? null,
+      notes: data.notes ?? null,
+    });
+    return data.edit_id;
+  }
   return insertTrade({
     symbol: data.symbol!,
     direction: data.direction!,
@@ -268,7 +297,7 @@ async function saveTrade(data: Data) {
     close_price: data.close_price ?? null,
     open_time: now,
     close_time: now,
-    profit: data.profit ?? 0,
+    profit: data.close_price != null ? (data.profit ?? 0) : 0,
     setup: data.setup ?? null,
     emotion: data.emotion ?? null,
     plan_followed: data.plan_followed ?? null,
@@ -276,6 +305,67 @@ async function saveTrade(data: Data) {
     screenshot: data.photo ?? null,
     source: "telegram",
   });
+}
+
+async function startEditTrade(chatId: string, id: number) {
+  const trade = await getTrade(id);
+  if (!trade) {
+    await send(chatId, `Trade #${id} tidak ditemukan.`);
+    return;
+  }
+  const isOpen = trade.close_price === null || trade.close_price === undefined;
+  const data: Data = {
+    edit_id: trade.id,
+    symbol: trade.symbol,
+    direction: trade.direction,
+    is_open: isOpen,
+    open_price: trade.open_price ?? 0,
+    close_price: isOpen ? undefined : (trade.close_price ?? undefined),
+    volume: trade.volume,
+    setup: trade.setup ?? undefined,
+    emotion: trade.emotion ?? undefined,
+    plan_followed: trade.plan_followed ?? undefined,
+    notes: trade.notes ?? undefined,
+    profit: trade.profit,
+    profit_note: isOpen ? undefined : "nilai tersimpan",
+  };
+  await saveSession(chatId, "confirm", data);
+  await send(chatId, `Mengedit trade #${trade.id} (${trade.symbol}).`);
+  await showSummary(chatId, data);
+}
+
+async function showRecentForEdit(chatId: string) {
+  const rows = await query<{
+    id: number;
+    symbol: string;
+    direction: string;
+    close_price: number | null;
+    profit: number;
+    commission: number;
+    swap: number;
+    close_time: string;
+  }>(
+    `select id, symbol, direction, close_price, profit, commission, swap, close_time
+     from trades order by close_time desc, id desc limit 8`,
+  );
+  if (!rows.length) {
+    await send(chatId, "Belum ada trade yang tersimpan.");
+    return;
+  }
+  const buttons = rows.map((t) => {
+    const net = t.profit + t.commission + t.swap;
+    const pnl = `${net >= 0 ? "+" : ""}${net.toFixed(2)}`;
+    const status = t.close_price === null ? " (terbuka)" : "";
+    return [
+      `#${t.id} · ${t.symbol} · ${pnl}${status}`,
+      `edittrade:${t.id}`,
+    ] as [string, string];
+  });
+  await send(
+    chatId,
+    "<b>Edit trade tersimpan</b>\nPilih trade yang mau diedit (atau ketik <code>/edit ID</code>):",
+    kb(buttons),
+  );
 }
 
 async function onPhoto(chatId: string, msg: TgMessage) {
@@ -314,8 +404,15 @@ async function onText(chatId: string, rawText: string) {
         "1. Kirim foto chart.\n" +
         "2. Jawab pertanyaan singkat dari bot.\n" +
         "3. Bot hitung P/L dan simpan ke web jurnal.\n\n" +
-        "Perintah: /batal untuk membatalkan.",
+        "Perintah: /edit untuk mengubah trade tersimpan, /batal untuk membatalkan.",
     );
+    return;
+  }
+
+  const editCmd = text.match(/^\/(edit|ubah)(?:\s+(\d+))?$/i);
+  if (editCmd) {
+    if (editCmd[2]) await startEditTrade(chatId, Number(editCmd[2]));
+    else await showRecentForEdit(chatId);
     return;
   }
 
@@ -369,6 +466,44 @@ async function onText(chatId: string, rawText: string) {
   } else if (state === "notes") {
     data.notes = text.slice(0, 500);
     await finishAndSummarize(chatId, data);
+  } else if (state === "edit_symbol") {
+    data.symbol = text.toUpperCase().slice(0, 20);
+    data.recalc = true;
+    await finishAndSummarize(chatId, data);
+  } else if (state === "edit_entry") {
+    const value = toNumber(text);
+    if (value === null) {
+      await send(chatId, "Angka tidak terbaca. Contoh: <code>2640.50</code>");
+      return;
+    }
+    data.open_price = value;
+    data.recalc = true;
+    await finishAndSummarize(chatId, data);
+  } else if (state === "edit_exit") {
+    const value = toNumber(text);
+    if (value === null) {
+      await send(chatId, "Angka tidak terbaca. Contoh: <code>2650.10</code>");
+      return;
+    }
+    data.close_price = value;
+    data.is_open = false;
+    data.recalc = true;
+    await finishAndSummarize(chatId, data);
+  } else if (state === "edit_lot") {
+    const value = toNumber(text);
+    if (value === null || value <= 0) {
+      await send(chatId, "Lot harus angka lebih dari 0. Contoh: <code>0.01</code>");
+      return;
+    }
+    data.volume = value;
+    data.recalc = true;
+    await finishAndSummarize(chatId, data);
+  } else if (state === "edit_setup_other") {
+    data.setup = text.slice(0, 60);
+    await finishAndSummarize(chatId, data);
+  } else if (state === "edit_notes") {
+    data.notes = text.slice(0, 500);
+    await finishAndSummarize(chatId, data);
   } else {
     await send(chatId, "Pakai tombol di atas ya, atau /batal untuk mulai ulang.");
   }
@@ -383,25 +518,159 @@ async function onCallback(
   } catch {
     // diabaikan
   }
-  const session = await loadSession(chatId);
-  if (!session) {
-    await send(chatId, "Sesi sudah hilang. Kirim foto chart lagi.");
-    return;
-  }
-  const { state, data } = session;
   const raw = cb.data ?? "";
   const [step, ...rest] = raw.split(":");
   const value = rest.join(":");
 
+  if (step === "edittrade") {
+    const id = Number(value);
+    if (Number.isFinite(id)) await startEditTrade(chatId, id);
+    return;
+  }
+
+  const session = await loadSession(chatId);
+  if (!session) {
+    await send(chatId, "Sesi sudah hilang. Kirim foto chart lagi, atau ketik /edit untuk mengubah trade tersimpan.");
+    return;
+  }
+  const { state, data } = session;
+
   if (step === "final") {
     if (value === "save") {
+      const isEdit = Boolean(data.edit_id);
       const id = await saveTrade(data);
       await dropSession(chatId);
+      revalidatePath("/");
+      revalidatePath("/trades");
+      revalidatePath("/calendar");
+      revalidatePath("/jurnal");
+      revalidatePath(`/trades/${id}`);
       const base = (await getSetting("app_url", "")) || process.env.APP_URL || "";
-      await send(chatId, `✅ Tersimpan sebagai trade #${id}.${base ? `\n${base}/trades/${id}` : ""}`);
+      await send(
+        chatId,
+        isEdit
+          ? `✅ Perubahan trade #${id} tersimpan.${base ? `\n${base}/trades/${id}` : ""}`
+          : `✅ Tersimpan sebagai trade #${id}.${base ? `\n${base}/trades/${id}` : ""}`,
+      );
+    } else if (data.edit_id) {
+      await dropSession(chatId);
+      await send(chatId, "Edit dibatalkan. Data trade tidak berubah.");
     } else {
       await dropSession(chatId);
       await send(chatId, "Dibatalkan. Foto tidak disimpan.");
+    }
+    return;
+  }
+
+  if (step === "edit") {
+    if (value === "menu") {
+      await showEditMenu(chatId, data);
+    } else if (value === "back") {
+      await finishAndSummarize(chatId, data);
+    } else if (value === "symbol") {
+      await saveSession(chatId, "edit_symbol", data);
+      await send(chatId, "Ketik simbol baru, contoh <code>XAUUSD</code>");
+    } else if (value === "dir") {
+      await saveSession(chatId, "edit_menu", data);
+      await send(
+        chatId,
+        "Pilih arah baru:",
+        kb([["BUY", "edit_dir:buy"], ["SELL", "edit_dir:sell"], ["Kembali", "edit:menu"]]),
+      );
+    } else if (value === "status") {
+      await saveSession(chatId, "edit_menu", data);
+      await send(
+        chatId,
+        "Status posisi sekarang:",
+        kb([
+          ["Sudah tutup", "edit_status:closed"],
+          ["Masih terbuka", "edit_status:open"],
+          ["Kembali", "edit:menu"],
+        ]),
+      );
+    } else if (value === "entry") {
+      await saveSession(chatId, "edit_entry", data);
+      await send(chatId, "Ketik harga entry baru, contoh <code>2640.50</code>");
+    } else if (value === "exit") {
+      await saveSession(chatId, "edit_exit", data);
+      await send(chatId, "Ketik harga keluar (exit) baru.");
+    } else if (value === "lot") {
+      await saveSession(chatId, "edit_lot", data);
+      await send(chatId, "Ketik lot baru, contoh <code>0.01</code>");
+    } else if (value === "setup") {
+      await saveSession(chatId, "edit_menu", data);
+      const rows: [string, string][] = SETUPS.map((s) => [s, `edit_setup:${s}`]);
+      rows.push(["Lainnya (ketik)", "edit_setup:__other__"], ["Kembali", "edit:menu"]);
+      await send(chatId, "Pilih setup baru:", kb(chunkPairs(rows)));
+    } else if (value === "emotion") {
+      await saveSession(chatId, "edit_menu", data);
+      const rows: [string, string][] = EMOTIONS.map((e) => [e, `edit_emo:${e}`]);
+      rows.push(["Kembali", "edit:menu"]);
+      await send(chatId, "Pilih emosi baru:", kb(chunkPairs(rows)));
+    } else if (value === "plan") {
+      await saveSession(chatId, "edit_menu", data);
+      await send(
+        chatId,
+        "Ikut trading plan?",
+        kb([
+          ["Ya, sesuai plan", "edit_plan:yes"],
+          ["Tidak, ikut feeling", "edit_plan:no"],
+          ["Kembali", "edit:menu"],
+        ]),
+      );
+    } else if (value === "notes") {
+      await saveSession(chatId, "edit_notes", data);
+      await send(
+        chatId,
+        "Ketik catatan baru, atau kosongkan.",
+        kb([["Kosongkan", "edit_notes:__clear__"], ["Kembali", "edit:menu"]]),
+      );
+    }
+    return;
+  }
+
+  if (step === "edit_dir") {
+    data.direction = value === "buy" ? "buy" : "sell";
+    data.recalc = true;
+    await finishAndSummarize(chatId, data);
+    return;
+  }
+  if (step === "edit_status") {
+    if (value === "open") {
+      data.is_open = true;
+      delete data.close_price;
+      delete data.profit_note;
+      await finishAndSummarize(chatId, data);
+    } else {
+      await saveSession(chatId, "edit_exit", data);
+      await send(chatId, "Ketik harga keluar (exit) untuk posisi yang sudah tutup.");
+    }
+    return;
+  }
+  if (step === "edit_setup") {
+    if (value === "__other__") {
+      await saveSession(chatId, "edit_setup_other", data);
+      await send(chatId, "Ketik setup / alasan entry baru (maks 60 huruf).");
+    } else {
+      data.setup = value;
+      await finishAndSummarize(chatId, data);
+    }
+    return;
+  }
+  if (step === "edit_emo") {
+    data.emotion = value;
+    await finishAndSummarize(chatId, data);
+    return;
+  }
+  if (step === "edit_plan") {
+    data.plan_followed = value === "yes" ? 1 : 0;
+    await finishAndSummarize(chatId, data);
+    return;
+  }
+  if (step === "edit_notes") {
+    if (value === "__clear__") {
+      delete data.notes;
+      await finishAndSummarize(chatId, data);
     }
     return;
   }

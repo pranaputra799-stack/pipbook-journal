@@ -4,6 +4,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { getSetting, query, setSetting } from "@/lib/db";
 import { insertTrade, getTrade } from "@/lib/trades";
+import { calcProfit } from "@/lib/pnl";
 import { parseMt5History } from "@/lib/mt5";
 
 function str(fd: FormData, key: string) {
@@ -52,6 +53,57 @@ export async function addTrade(fd: FormData) {
   revalidatePath("/trades");
   revalidatePath("/calendar");
   redirect("/trades?ok=Trade%20tersimpan");
+}
+
+export async function saveTradeEdit(fd: FormData) {
+  const id = Number(str(fd, "id"));
+  if (!id) redirect("/trades");
+  const symbol = str(fd, "symbol").slice(0, 20);
+  if (!symbol) redirect(`/trades/${id}?err=Simbol%20wajib%20diisi`);
+  const direction = str(fd, "direction") === "sell" ? "sell" : "buy";
+  const volume = numOr(fd, "volume", 0);
+  const open_price = numOrNull(fd, "open_price");
+  const close_price = numOrNull(fd, "close_price");
+  const autoProfit = str(fd, "auto_profit") === "1";
+  let profit = numOr(fd, "profit", 0);
+
+  if (autoProfit) {
+    if (close_price !== null && open_price !== null && volume > 0) {
+      profit = (await calcProfit(symbol, direction, volume, open_price, close_price)).profit;
+    } else {
+      profit = 0;
+    }
+  }
+
+  const closeTime = str(fd, "close_time") || new Date().toISOString().slice(0, 16);
+  await query(
+    `update trades set symbol = $1, direction = $2, volume = $3, open_price = $4,
+       close_price = $5, sl = $6, tp = $7, open_time = $8, close_time = $9,
+       profit = $10, commission = $11, swap = $12
+     where id = $13`,
+    [
+      symbol,
+      direction,
+      volume,
+      open_price,
+      close_price,
+      numOrNull(fd, "sl"),
+      numOrNull(fd, "tp"),
+      str(fd, "open_time") || null,
+      closeTime,
+      profit,
+      numOr(fd, "commission", 0),
+      numOr(fd, "swap", 0),
+      id,
+    ],
+  );
+  revalidateTag("trades");
+  revalidatePath("/");
+  revalidatePath("/trades");
+  revalidatePath(`/trades/${id}`);
+  revalidatePath("/calendar");
+  revalidatePath("/jurnal");
+  redirect(`/trades/${id}?ok=Data%20trade%20diperbarui`);
 }
 
 export async function saveReview(fd: FormData) {

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { deleteTrade, saveReview } from "@/app/actions";
+import { deleteTrade, saveReview, saveTradeEdit } from "@/app/actions";
 import { loadSettings } from "@/lib/db";
 import { getTrade, sessionOf, symbolDigits } from "@/lib/trades";
 import { dateTime, money, num, price as fmtPrice, signed, toneClass } from "@/lib/format";
@@ -14,7 +14,7 @@ export default async function TradeDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ ok?: string }>;
+  searchParams: Promise<{ ok?: string; err?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -33,6 +33,8 @@ export default async function TradeDetailPage({
         ? trade.close_price - trade.open_price
         : trade.open_price - trade.close_price
       : null;
+  const isOpenPosition = trade.close_price === null || trade.close_price === undefined;
+  const toInputTime = (v: string | null) => (v ? v.slice(0, 16) : "");
 
   return (
     <>
@@ -63,6 +65,9 @@ export default async function TradeDetailPage({
             digits={digits}
             account={accountLabel}
           />
+          <a className="btn" href="#edit">
+            Edit
+          </a>
           <form action={deleteTrade}>
             <input type="hidden" name="id" value={trade.id} />
             <button className="danger" type="submit">
@@ -73,6 +78,102 @@ export default async function TradeDetailPage({
       </div>
 
       {sp.ok ? <div className="banner">{sp.ok}</div> : null}
+      {sp.err ? <div className="banner warn">{sp.err}</div> : null}
+      {isOpenPosition ? (
+        <div className="banner warn">
+          Posisi ini masih tercatat <strong>terbuka</strong> (belum ada harga tutup & P/L 0). Kalau
+          posisi sudah ditutup, isi harga tutup, waktu tutup, dan profit lewat form Edit data trade
+          di bawah.
+        </div>
+      ) : null}
+
+      <details className="card" id="edit" open>
+        <summary>Edit data trade</summary>
+        <form action={saveTradeEdit}>
+          <input type="hidden" name="id" value={trade.id} />
+          <div className="form-grid">
+            <div className="field">
+              <label>Simbol</label>
+              <input name="symbol" defaultValue={trade.symbol} required />
+            </div>
+            <div className="field">
+              <label>Arah</label>
+              <select name="direction" defaultValue={trade.direction}>
+                <option value="buy">Buy</option>
+                <option value="sell">Sell</option>
+              </select>
+            </div>
+            <div className="field">
+              <label>Lot</label>
+              <input name="volume" type="number" step="0.01" defaultValue={trade.volume} />
+            </div>
+            <div className="field">
+              <label>Harga buka</label>
+              <input
+                name="open_price"
+                type="number"
+                step="any"
+                defaultValue={trade.open_price ?? ""}
+              />
+            </div>
+            <div className="field">
+              <label>Harga tutup</label>
+              <input
+                name="close_price"
+                type="number"
+                step="any"
+                defaultValue={trade.close_price ?? ""}
+                placeholder="Kosongkan jika masih terbuka"
+              />
+            </div>
+            <div className="field">
+              <label>SL</label>
+              <input name="sl" type="number" step="any" defaultValue={trade.sl ?? ""} />
+            </div>
+            <div className="field">
+              <label>TP</label>
+              <input name="tp" type="number" step="any" defaultValue={trade.tp ?? ""} />
+            </div>
+            <div className="field">
+              <label>Waktu buka</label>
+              <input
+                name="open_time"
+                type="datetime-local"
+                defaultValue={toInputTime(trade.open_time)}
+              />
+            </div>
+            <div className="field">
+              <label>Waktu tutup</label>
+              <input
+                name="close_time"
+                type="datetime-local"
+                defaultValue={toInputTime(trade.close_time)}
+              />
+            </div>
+            <div className="field">
+              <label>Profit (gross)</label>
+              <input name="profit" type="number" step="any" defaultValue={trade.profit} />
+            </div>
+            <div className="field">
+              <label>Komisi</label>
+              <input name="commission" type="number" step="any" defaultValue={trade.commission} />
+            </div>
+            <div className="field">
+              <label>Swap</label>
+              <input name="swap" type="number" step="any" defaultValue={trade.swap} />
+            </div>
+          </div>
+          <div className="field">
+            <label className="check-label">
+              <input type="checkbox" name="auto_profit" value="1" />
+              <span>Hitung Profit otomatis dari harga buka, harga tutup, dan lot</span>
+            </label>
+          </div>
+          <button className="primary" type="submit">
+            Simpan perubahan
+          </button>
+        </form>
+      </details>
 
       <div className="grid cols-2">
         <div className="card">

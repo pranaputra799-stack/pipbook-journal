@@ -83,6 +83,48 @@ export async function insertTrade(t: NewTrade) {
   return Number(rows[0].id);
 }
 
+export type BotTradeUpdate = {
+  symbol: string;
+  direction: "buy" | "sell";
+  volume: number;
+  open_price: number;
+  close_price: number | null;
+  profit: number;
+  setup: string | null;
+  emotion: string | null;
+  plan_followed: number | null;
+  notes: string | null;
+};
+
+/** Update trade yang sudah tersimpan dari bot (hanya field yang diisi bot). */
+export async function updateBotTrade(id: number, t: BotTradeUpdate) {
+  const now = new Date().toISOString().slice(0, 19);
+  await query(
+    `update trades set symbol = $1, direction = $2, volume = $3, open_price = $4,
+       close_price = $5, profit = $6, setup = $7, emotion = $8, plan_followed = $9,
+       notes = $10,
+       close_time = case when close_price is null and $5::double precision is not null
+         then $11 else close_time end
+     where id = $12`,
+    [
+      t.symbol,
+      t.direction,
+      t.volume,
+      t.open_price,
+      t.close_price,
+      t.profit,
+      t.setup,
+      t.emotion,
+      t.plan_followed,
+      t.notes,
+      now,
+      id,
+    ],
+  );
+  revalidateTag("trades");
+  return id;
+}
+
 /** Jumlah desimal harga per simbol, dari tabel hasil sync MT5. */
 export const symbolDigits = unstable_cache(
   async (): Promise<Record<string, number>> => {
@@ -108,7 +150,10 @@ export const symbolSpec = unstable_cache(
       tick_size: number | null;
       tick_value: number | null;
       contract_size: number | null;
-    }>("select name, digits, tick_size, tick_value, contract_size from symbols where name = $1", [name]),
+    }>(
+      "select name, digits, tick_size, tick_value, contract_size from symbols where lower(name) = lower($1) limit 1",
+      [name],
+    ),
   ["symbol-spec"],
   { tags: ["symbols"], revalidate: 3600 },
 );
