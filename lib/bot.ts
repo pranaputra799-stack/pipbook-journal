@@ -30,6 +30,8 @@ type Data = {
   is_open?: boolean;
   open_price?: number;
   close_price?: number;
+  sl?: number;
+  tp?: number;
   volume?: number;
   setup?: string;
   emotion?: string;
@@ -151,29 +153,62 @@ async function askStatus(chatId: string) {
   );
 }
 
-async function askEntry(chatId: string) {
-  await send(chatId, "<b>4/8</b> Harga entry? Ketik angka, contoh <code>2640.50</code>");
+function totalSteps(data: Data) {
+  return data.is_open ? 9 : 10;
 }
 
-async function askExit(chatId: string) {
-  await send(chatId, "<b>5/8</b> Harga keluar (exit)? Ketik angka.");
-}
-
-async function askLot(chatId: string) {
-  await send(chatId, "<b>6/8</b> Lot? Ketik angka, contoh <code>0.01</code>");
-}
-
-async function askSetup(chatId: string) {
-  const rows = SETUPS.slice(0, 6).map((s) => [s, `setup:${s}`] as [string, string]);
-  rows.push([SETUPS[6], `setup:${SETUPS[6]}`], ["Lainnya (ketik)", "setup:__other__"]);
-  await send(chatId, "<b>7/8</b> Alasan entry / setup?", kb(rows));
-}
-
-async function askEmotion(chatId: string) {
+async function askEntry(chatId: string, data: Data) {
   await send(
     chatId,
-    "<b>8/8</b> Perasaan saat entry?",
-    kb(EMOTIONS.map((e) => [e, `emo:${e}`] as [string, string])),
+    `<b>4/${totalSteps(data)}</b> Harga entry? Ketik angka, contoh <code>2640.50</code>`,
+  );
+}
+
+async function askSl(chatId: string, data: Data) {
+  await send(
+    chatId,
+    `<b>5/${totalSteps(data)}</b> Harga SL (stop loss)? Ketik angka, contoh <code>2635.00</code>`,
+    kb([["Lewati", "sl:__skip__"]]),
+  );
+}
+
+async function askTp(chatId: string, data: Data) {
+  await send(
+    chatId,
+    `<b>6/${totalSteps(data)}</b> Harga TP (take profit)? Ketik angka, contoh <code>2660.00</code>`,
+    kb([["Lewati", "tp:__skip__"]]),
+  );
+}
+
+async function askExit(chatId: string, data: Data) {
+  await send(
+    chatId,
+    `<b>7/${totalSteps(data)}</b> Harga keluar (exit)? Ketik angka, contoh <code>2650.10</code>`,
+  );
+}
+
+async function askLot(chatId: string, data: Data) {
+  const num = data.is_open ? 7 : 8;
+  await send(
+    chatId,
+    `<b>${num}/${totalSteps(data)}</b> Lot? Ketik angka, contoh <code>0.01</code>`,
+  );
+}
+
+async function askSetup(chatId: string, data: Data) {
+  const num = data.is_open ? 8 : 9;
+  const rows = SETUPS.slice(0, 6).map((s) => [s, `setup:${s}`] as [string, string]);
+  rows.push([SETUPS[6], `setup:${SETUPS[6]}`], ["Lainnya (ketik)", "setup:__other__"]);
+  await send(chatId, `<b>${num}/${totalSteps(data)}</b> Alasan entry / setup?`, kb(rows));
+}
+
+async function askEmotion(chatId: string, data: Data) {
+  const num = data.is_open ? 9 : 10;
+  const rows = EMOTIONS.map((e) => [e, `emo:${e}`] as [string, string]);
+  await send(
+    chatId,
+    `<b>${num}/${totalSteps(data)}</b> Perasaan saat entry?`,
+    kb(chunkPairs(rows)),
   );
 }
 
@@ -201,11 +236,19 @@ async function showSummary(chatId: string, data: Data) {
     title,
     `Simbol: <b>${data.symbol}</b> ${(data.direction ?? "").toUpperCase()}`,
     `Entry: ${data.open_price}`,
+    `SL: ${data.sl ?? "-"}`,
+    `TP: ${data.tp ?? "-"}`,
   ];
   if (data.close_price !== undefined && data.close_price !== null) {
     const p = data.profit ?? 0;
     lines.push(`Exit: ${data.close_price}`);
-    lines.push(`P/L: <b>${p >= 0 ? "+" : ""}${p.toFixed(2)} ${currency}</b> (${data.profit_note ?? "-"})`);
+    if (data.profit_note === "tidak diketahui") {
+      lines.push(
+        "P/L: <b>tidak diketahui</b> (spesifikasi simbol belum ada di data MT5 — isi manual lewat web)",
+      );
+    } else {
+      lines.push(`P/L: <b>${p >= 0 ? "+" : ""}${p.toFixed(2)} ${currency}</b> (${data.profit_note ?? "-"})`);
+    }
   } else {
     lines.push("Exit: belum (posisi terbuka)");
     lines.push("P/L: dicatat 0, bisa diisi nanti lewat tombol Edit");
@@ -232,8 +275,8 @@ async function showEditMenu(chatId: string, data: Data) {
     kb([
       [["Simbol", "edit:symbol"], ["Arah", "edit:dir"], ["Status", "edit:status"]],
       [["Entry", "edit:entry"], ["Exit", "edit:exit"], ["Lot", "edit:lot"]],
-      [["Setup", "edit:setup"], ["Emosi", "edit:emotion"]],
-      [["Ikut plan", "edit:plan"], ["Catatan", "edit:notes"]],
+      [["SL", "edit:sl"], ["TP", "edit:tp"], ["Setup", "edit:setup"]],
+      [["Emosi", "edit:emotion"], ["Ikut plan", "edit:plan"], ["Catatan", "edit:notes"]],
       [["Kembali ke ringkasan", "edit:back"]],
     ]),
   );
@@ -281,6 +324,8 @@ async function saveTrade(data: Data) {
       volume: data.volume!,
       open_price: data.open_price!,
       close_price: data.close_price ?? null,
+      sl: data.sl ?? null,
+      tp: data.tp ?? null,
       profit: data.close_price != null ? (data.profit ?? 0) : 0,
       setup: data.setup ?? null,
       emotion: data.emotion ?? null,
@@ -295,6 +340,8 @@ async function saveTrade(data: Data) {
     volume: data.volume!,
     open_price: data.open_price!,
     close_price: data.close_price ?? null,
+    sl: data.sl ?? null,
+    tp: data.tp ?? null,
     open_time: now,
     close_time: now,
     profit: data.close_price != null ? (data.profit ?? 0) : 0,
@@ -321,6 +368,8 @@ async function startEditTrade(chatId: string, id: number) {
     is_open: isOpen,
     open_price: trade.open_price ?? 0,
     close_price: isOpen ? undefined : (trade.close_price ?? undefined),
+    sl: trade.sl ?? undefined,
+    tp: trade.tp ?? undefined,
     volume: trade.volume,
     setup: trade.setup ?? undefined,
     emotion: trade.emotion ?? undefined,
@@ -434,12 +483,38 @@ async function onText(chatId: string, rawText: string) {
       return;
     }
     data.open_price = value;
+    await saveSession(chatId, "sl", data);
+    await askSl(chatId, data);
+  } else if (state === "sl") {
+    if (text.toLowerCase() === "lewati" || text === "-") {
+      delete data.sl;
+    } else {
+      const value = toNumber(text);
+      if (value === null) {
+        await send(chatId, "Angka tidak terbaca. Contoh: <code>2635.00</code>, atau tekan Lewati.");
+        return;
+      }
+      data.sl = value;
+    }
+    await saveSession(chatId, "tp", data);
+    await askTp(chatId, data);
+  } else if (state === "tp") {
+    if (text.toLowerCase() === "lewati" || text === "-") {
+      delete data.tp;
+    } else {
+      const value = toNumber(text);
+      if (value === null) {
+        await send(chatId, "Angka tidak terbaca. Contoh: <code>2660.00</code>, atau tekan Lewati.");
+        return;
+      }
+      data.tp = value;
+    }
     if (data.is_open) {
       await saveSession(chatId, "lot", data);
-      await askLot(chatId);
+      await askLot(chatId, data);
     } else {
       await saveSession(chatId, "exit", data);
-      await askExit(chatId);
+      await askExit(chatId, data);
     }
   } else if (state === "exit") {
     const value = toNumber(text);
@@ -449,7 +524,7 @@ async function onText(chatId: string, rawText: string) {
     }
     data.close_price = value;
     await saveSession(chatId, "lot", data);
-    await askLot(chatId);
+    await askLot(chatId, data);
   } else if (state === "lot") {
     const value = toNumber(text);
     if (value === null || value <= 0) {
@@ -458,11 +533,11 @@ async function onText(chatId: string, rawText: string) {
     }
     data.volume = value;
     await saveSession(chatId, "setup", data);
-    await askSetup(chatId);
+    await askSetup(chatId, data);
   } else if (state === "setup_other") {
     data.setup = text.slice(0, 60);
     await saveSession(chatId, "emotion", data);
-    await askEmotion(chatId);
+    await askEmotion(chatId, data);
   } else if (state === "notes") {
     data.notes = text.slice(0, 500);
     await finishAndSummarize(chatId, data);
@@ -497,6 +572,30 @@ async function onText(chatId: string, rawText: string) {
     }
     data.volume = value;
     data.recalc = true;
+    await finishAndSummarize(chatId, data);
+  } else if (state === "edit_sl") {
+    if (text.toLowerCase() === "kosong" || text === "-") {
+      delete data.sl;
+    } else {
+      const value = toNumber(text);
+      if (value === null) {
+        await send(chatId, "Angka tidak terbaca. Contoh: <code>2635.00</code>, atau tekan Kosongkan.");
+        return;
+      }
+      data.sl = value;
+    }
+    await finishAndSummarize(chatId, data);
+  } else if (state === "edit_tp") {
+    if (text.toLowerCase() === "kosong" || text === "-") {
+      delete data.tp;
+    } else {
+      const value = toNumber(text);
+      if (value === null) {
+        await send(chatId, "Angka tidak terbaca. Contoh: <code>2660.00</code>, atau tekan Kosongkan.");
+        return;
+      }
+      data.tp = value;
+    }
     await finishAndSummarize(chatId, data);
   } else if (state === "edit_setup_other") {
     data.setup = text.slice(0, 60);
@@ -597,6 +696,20 @@ async function onCallback(
     } else if (value === "lot") {
       await saveSession(chatId, "edit_lot", data);
       await send(chatId, "Ketik lot baru, contoh <code>0.01</code>");
+    } else if (value === "sl") {
+      await saveSession(chatId, "edit_sl", data);
+      await send(
+        chatId,
+        "Ketik harga SL baru, contoh <code>2635.00</code>, atau kosongkan.",
+        kb([["Kosongkan", "edit_sl:__clear__"], ["Kembali", "edit:menu"]]),
+      );
+    } else if (value === "tp") {
+      await saveSession(chatId, "edit_tp", data);
+      await send(
+        chatId,
+        "Ketik harga TP baru, contoh <code>2660.00</code>, atau kosongkan.",
+        kb([["Kosongkan", "edit_tp:__clear__"], ["Kembali", "edit:menu"]]),
+      );
     } else if (value === "setup") {
       await saveSession(chatId, "edit_menu", data);
       const rows: [string, string][] = SETUPS.map((s) => [s, `edit_setup:${s}`]);
@@ -647,6 +760,20 @@ async function onCallback(
     }
     return;
   }
+  if (step === "edit_sl") {
+    if (value === "__clear__") {
+      delete data.sl;
+      await finishAndSummarize(chatId, data);
+    }
+    return;
+  }
+  if (step === "edit_tp") {
+    if (value === "__clear__") {
+      delete data.tp;
+      await finishAndSummarize(chatId, data);
+    }
+    return;
+  }
   if (step === "edit_setup") {
     if (value === "__other__") {
       await saveSession(chatId, "edit_setup_other", data);
@@ -693,7 +820,24 @@ async function onCallback(
     if (state !== "status") return;
     data.is_open = value === "open";
     await saveSession(chatId, "entry", data);
-    await askEntry(chatId);
+    await askEntry(chatId, data);
+  } else if (step === "sl") {
+    if (value === "__skip__") {
+      delete data.sl;
+      await saveSession(chatId, "tp", data);
+      await askTp(chatId, data);
+    }
+  } else if (step === "tp") {
+    if (value === "__skip__") {
+      delete data.tp;
+      if (data.is_open) {
+        await saveSession(chatId, "lot", data);
+        await askLot(chatId, data);
+      } else {
+        await saveSession(chatId, "exit", data);
+        await askExit(chatId, data);
+      }
+    }
   } else if (step === "setup") {
     if (value === "__other__") {
       await saveSession(chatId, "setup_other", data);
@@ -702,7 +846,7 @@ async function onCallback(
     }
     data.setup = value;
     await saveSession(chatId, "emotion", data);
-    await askEmotion(chatId);
+    await askEmotion(chatId, data);
   } else if (step === "emo") {
     data.emotion = value;
     await saveSession(chatId, "plan", data);

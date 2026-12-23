@@ -89,6 +89,8 @@ export type BotTradeUpdate = {
   volume: number;
   open_price: number;
   close_price: number | null;
+  sl: number | null;
+  tp: number | null;
   profit: number;
   setup: string | null;
   emotion: string | null;
@@ -101,17 +103,19 @@ export async function updateBotTrade(id: number, t: BotTradeUpdate) {
   const now = new Date().toISOString().slice(0, 19);
   await query(
     `update trades set symbol = $1, direction = $2, volume = $3, open_price = $4,
-       close_price = $5, profit = $6, setup = $7, emotion = $8, plan_followed = $9,
-       notes = $10,
+       close_price = $5, sl = $6, tp = $7, profit = $8, setup = $9, emotion = $10,
+       plan_followed = $11, notes = $12,
        close_time = case when close_price is null and $5::double precision is not null
-         then $11 else close_time end
-     where id = $12`,
+         then $13 else close_time end
+     where id = $14`,
     [
       t.symbol,
       t.direction,
       t.volume,
       t.open_price,
       t.close_price,
+      t.sl,
+      t.tp,
       t.profit,
       t.setup,
       t.emotion,

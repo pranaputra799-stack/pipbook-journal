@@ -164,12 +164,11 @@ export default async function TradeDetailPage({
               <input name="swap" type="number" step="any" defaultValue={trade.swap} />
             </div>
           </div>
-          <div className="field">
-            <label className="check-label">
-              <input type="checkbox" name="auto_profit" value="1" />
-              <span>Hitung Profit otomatis dari harga buka, harga tutup, dan lot</span>
-            </label>
-          </div>
+          <p className="small muted" style={{ margin: "0 0 14px" }}>
+            Profit dihitung <strong>otomatis</strong> dari harga buka, harga tutup, dan lot memakai
+            spesifikasi simbol MT5. Kalau spesifikasi simbol tidak ditemukan, isi kolom Profit
+            (gross) manual. Kosongkan Harga tutup kalau posisi masih terbuka.
+          </p>
           <button className="primary" type="submit">
             Simpan perubahan
           </button>

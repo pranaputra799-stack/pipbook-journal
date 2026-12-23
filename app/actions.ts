@@ -64,20 +64,19 @@ export async function saveTradeEdit(fd: FormData) {
   const volume = numOr(fd, "volume", 0);
   const open_price = numOrNull(fd, "open_price");
   const close_price = numOrNull(fd, "close_price");
-  const autoProfit = str(fd, "auto_profit") === "1";
   let profit = numOr(fd, "profit", 0);
   let warn = "";
 
-  if (autoProfit) {
-    if (close_price !== null && open_price !== null && volume > 0) {
-      const calc = await calcProfit(symbol, direction, volume, open_price, close_price);
-      if (calc.note === "tidak diketahui") {
-        warn = "Spesifikasi simbol tidak ditemukan, profit tidak bisa dihitung otomatis. Isi Profit manual.";
-      } else {
-        profit = calc.profit;
-      }
+  // Profit selalu dihitung otomatis kalau harga & lot lengkap dan spesifikasi simbol ada.
+  if (close_price === null) {
+    // Posisi masih terbuka: belum ada realized P/L.
+    profit = 0;
+  } else if (open_price !== null && volume > 0) {
+    const calc = await calcProfit(symbol, direction, volume, open_price, close_price);
+    if (calc.note === "tidak diketahui") {
+      warn = `Spesifikasi simbol ${symbol} tidak ditemukan di data MT5, jadi profit tidak bisa dihitung otomatis. Silakan isi kolom Profit (gross) manual lalu Simpan lagi.`;
     } else {
-      profit = 0;
+      profit = calc.profit;
     }
   }
 
@@ -109,9 +108,11 @@ export async function saveTradeEdit(fd: FormData) {
   revalidatePath(`/trades/${id}`);
   revalidatePath("/calendar");
   revalidatePath("/jurnal");
-  redirect(
-    `/trades/${id}?ok=Data%20trade%20diperbarui${warn ? `&warn=${encodeURIComponent(warn)}` : ""}`,
-  );
+  const okMsg =
+    close_price !== null && !warn
+      ? "Data trade diperbarui · Profit dihitung otomatis"
+      : "Data trade diperbarui";
+  redirect(`/trades/${id}?ok=${encodeURIComponent(okMsg)}${warn ? `&warn=${encodeURIComponent(warn)}` : ""}`);
 }
 
 export async function saveReview(fd: FormData) {
