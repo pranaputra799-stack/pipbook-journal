@@ -1,6 +1,6 @@
 import sharp from "sharp";
-import { revalidatePath } from "next/cache";
-import { getSetting, query, queryOne, setSetting } from "./db";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { getSetting, loadSettings, query, queryOne, setSetting } from "./db";
 import { getTrade, insertTrade, topSymbols, updateBotTrade } from "./trades";
 import { calcProfit } from "./pnl";
 import { EMOTIONS } from "./types";
@@ -18,6 +18,48 @@ const SETUPS = [
 
 const MAX_WIDTH = 1280;
 const WEBP_QUALITY = 78;
+
+// ------------------------------------------------------------------ setup
+
+async function getCustomSetups(): Promise<string[]> {
+  try {
+    const raw = await getSetting("custom_setups", "");
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr)
+      ? arr.filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Semua setup: bawaan + tambahan dari pengguna, tanpa duplikat. */
+async function allSetups(): Promise<string[]> {
+  const custom = await getCustomSetups();
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const s of [...SETUPS, ...custom]) {
+    const key = s.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(s.trim());
+  }
+  return out;
+}
+
+/** Simpan setup baru supaya muncul di pilihan berikutnya. */
+async function addCustomSetup(rawName: string) {
+  const name = rawName.trim().replace(/\s+/g, " ").slice(0, 40);
+  if (!name) return "";
+  const custom = await getCustomSetups();
+  const exists = [...SETUPS, ...custom].some((s) => s.toLowerCase() === name.toLowerCase());
+  if (!exists) {
+    custom.push(name);
+    await setSetting("custom_setups", JSON.stringify(custom));
+    revalidateTag("settings");
+  }
+  return name;
+}
 
 // Bisa diarahkan ke server tiruan saat uji lokal.
 const API_BASE = (process.env.TELEGRAM_API_BASE || "https://api.telegram.org").replace(/\/$/, "");
@@ -197,9 +239,14 @@ async function askLot(chatId: string, data: Data) {
 
 async function askSetup(chatId: string, data: Data) {
   const num = data.is_open ? 8 : 9;
-  const rows = SETUPS.slice(0, 6).map((s) => [s, `setup:${s}`] as [string, string]);
-  rows.push([SETUPS[6], `setup:${SETUPS[6]}`], ["Lainnya (ketik)", "setup:__other__"]);
-  await send(chatId, `<b>${num}/${totalSteps(data)}</b> Alasan entry / setup?`, kb(rows));
+  const setups = await allSetups();
+  const rows: [string, string][] = setups.map((s) => [s, `setup:${s}`]);
+  rows.push(["+ Tambah setup baru", "setup:__new__"]);
+  await send(
+    chatId,
+    `<b>${num}/${totalSteps(data)}</b> Alasan entry / setup?`,
+    kb(chunkPairs(rows)),
+  );
 }
 
 async function askEmotion(chatId: string, data: Data) {
@@ -439,6 +486,143 @@ async function onPhoto(chatId: string, msg: TgMessage) {
   await askSymbol(chatId);
 }
 
+// ------------------------------------------------------------------ /setting
+
+async function showSettingsMenu(chatId: string) {
+  await saveSession(chatId, "settings_menu", {});
+  const s = await loadSettings();
+  const token = await getSetting("telegram_token", "");
+  const setups = await getCustomSetups();
+  const lines = [
+    "<b>Pengaturan Pipbook</b>",
+    `Modal awal: <b>${s.initialBalance}</b>`,
+    `Mata uang: <b>${s.currency}</b>`,
+    `Label akun: <b>${s.accountLabel || "-"}</b>`,
+    `Alamat web: <b>${s.appUrl || "-"}</b>`,
+    `Token bot: <b>${token ? `tersimpan (••••${token.slice(-4)})` : "belum diisi"}</b>`,
+    `Setup tambahan: ${setups.length ? setups.join(", ") : "-"}`,
+    "",
+    "Pilih yang mau diubah:",
+  ];
+  await send(
+    chatId,
+    lines.join("\n"),
+    kb([
+      [["Modal awal", "setting:balance"], ["Mata uang", "setting:currency"]],
+      [["Label akun", "setting:label"], ["Alamat web", "setting:url"]],
+      [["Token bot", "setting:token"], ["Setup", "setting:setups"]],
+      [["Tutup", "setting:close"]],
+    ]),
+  );
+}
+
+async function showSetupsMenu(chatId: string) {
+  await saveSession(chatId, "settings_menu", {});
+  const custom = await getCustomSetups();
+  const rows: [string, string][] = custom.map((s, i) => [`🗑 ${s}`, `setting_delsetup:${i}`]);
+  rows.push(["+ Tambah setup baru", "setting:addsetup"], ["Kembali", "setting:menu"]);
+  const lines = [
+    "<b>Setup tambahan</b>",
+    custom.length
+      ? "Tekan nama setup untuk menghapusnya dari pilihan."
+      : "Belum ada setup tambahan.",
+    "",
+    `Setup bawaan: ${SETUPS.join(", ")}`,
+  ];
+  await send(chatId, lines.join("\n"), kb(rows));
+}
+
+async function refreshSettings() {
+  revalidateTag("settings");
+  revalidatePath("/");
+  revalidatePath("/settings");
+  revalidatePath("/calendar");
+  revalidatePath("/trades");
+}
+
+async function handleSettingCallback(chatId: string, step: string, value: string) {
+  if (step === "setting") {
+    if (value === "menu") {
+      await showSettingsMenu(chatId);
+    } else if (value === "close") {
+      await dropSession(chatId);
+      await send(chatId, "Pengaturan ditutup.");
+    } else if (value === "balance") {
+      await saveSession(chatId, "setting_balance", {});
+      await send(
+        chatId,
+        "Ketik modal awal baru (angka), contoh <code>10000</code>.",
+        kb([["Kembali", "setting:menu"]]),
+      );
+    } else if (value === "currency") {
+      await saveSession(chatId, "settings_menu", {});
+      await send(
+        chatId,
+        "Pilih mata uang:",
+        kb([
+          ["USD ($)", "setting_currency:USD"],
+          ["IDR", "setting_currency:IDR"],
+          ["EUR", "setting_currency:EUR"],
+          ["USC (cent)", "setting_currency:USC"],
+          ["Kembali", "setting:menu"],
+        ]),
+      );
+    } else if (value === "label") {
+      await saveSession(chatId, "setting_label", {});
+      await send(
+        chatId,
+        "Ketik label akun baru, atau <code>-</code> untuk mengosongkan.",
+        kb([["Kembali", "setting:menu"]]),
+      );
+    } else if (value === "url") {
+      await saveSession(chatId, "setting_url", {});
+      await send(
+        chatId,
+        "Ketik alamat web Pipbook, contoh <code>https://pipbook-journal.vercel.app</code>.",
+        kb([["Kembali", "setting:menu"]]),
+      );
+    } else if (value === "token") {
+      await saveSession(chatId, "setting_token", {});
+      await send(
+        chatId,
+        "Ketik token bot baru dari @BotFather.\nPesan ini akan tetap ada di riwayat chat, hati-hati.",
+        kb([["Kembali", "setting:menu"]]),
+      );
+    } else if (value === "setups") {
+      await showSetupsMenu(chatId);
+    } else if (value === "addsetup") {
+      await saveSession(chatId, "setting_setup_new", {});
+      await send(
+        chatId,
+        "Ketik nama setup baru (maks 40 huruf).",
+        kb([["Kembali", "setting:setups"]]),
+      );
+    }
+    return;
+  }
+
+  if (step === "setting_currency") {
+    const cur = ["USD", "EUR", "IDR", "USC"].includes(value) ? value : "USD";
+    await setSetting("currency", cur);
+    await refreshSettings();
+    await send(chatId, `Mata uang disimpan: <b>${cur}</b>.`);
+    await showSettingsMenu(chatId);
+    return;
+  }
+
+  if (step === "setting_delsetup") {
+    const idx = Number(value);
+    const custom = await getCustomSetups();
+    if (Number.isInteger(idx) && idx >= 0 && idx < custom.length) {
+      const removed = custom.splice(idx, 1)[0];
+      await setSetting("custom_setups", JSON.stringify(custom));
+      revalidateTag("settings");
+      await send(chatId, `Setup <b>${removed}</b> dihapus dari pilihan.`);
+    }
+    await showSetupsMenu(chatId);
+  }
+}
+
 async function onText(chatId: string, rawText: string) {
   const text = rawText.trim();
   if (text === "/batal" || text === "/cancel") {
@@ -453,7 +637,7 @@ async function onText(chatId: string, rawText: string) {
         "1. Kirim foto chart.\n" +
         "2. Jawab pertanyaan singkat dari bot.\n" +
         "3. Bot hitung P/L dan simpan ke web jurnal.\n\n" +
-        "Perintah: /edit untuk mengubah trade tersimpan, /batal untuk membatalkan.",
+        "Perintah: /edit untuk mengubah trade tersimpan, /setting untuk pengaturan, /batal untuk membatalkan.",
     );
     return;
   }
@@ -462,6 +646,12 @@ async function onText(chatId: string, rawText: string) {
   if (editCmd) {
     if (editCmd[2]) await startEditTrade(chatId, Number(editCmd[2]));
     else await showRecentForEdit(chatId);
+    return;
+  }
+
+  const settingCmd = text.match(/^\/(setting|setelan|pengaturan)$/i);
+  if (settingCmd) {
+    await showSettingsMenu(chatId);
     return;
   }
 
@@ -534,8 +724,58 @@ async function onText(chatId: string, rawText: string) {
     data.volume = value;
     await saveSession(chatId, "setup", data);
     await askSetup(chatId, data);
-  } else if (state === "setup_other") {
-    data.setup = text.slice(0, 60);
+  } else if (state === "setting_balance") {
+    const value = toNumber(text);
+    if (value === null || value < 0) {
+      await send(chatId, "Modal awal harus angka 0 atau lebih. Contoh: <code>10000</code>");
+      return;
+    }
+    await setSetting("initial_balance", String(value));
+    await refreshSettings();
+    await send(chatId, `Modal awal disimpan: <b>${value}</b>.`);
+    await showSettingsMenu(chatId);
+  } else if (state === "setting_label") {
+    const label = text === "-" ? "" : text.replace(/\s+/g, " ").slice(0, 60);
+    await setSetting("account_label", label);
+    await refreshSettings();
+    await send(chatId, `Label akun disimpan: <b>${label || "(kosong)"}</b>.`);
+    await showSettingsMenu(chatId);
+  } else if (state === "setting_url") {
+    const url = text === "-" ? "" : text.trim().replace(/\/+$/, "");
+    if (url && !/^https?:\/\//i.test(url)) {
+      await send(chatId, "Alamat web harus diawali <code>http://</code> atau <code>https://</code>.");
+      return;
+    }
+    await setSetting("app_url", url);
+    await refreshSettings();
+    await send(chatId, `Alamat web disimpan: <b>${url || "(kosong)"}</b>.`);
+    await showSettingsMenu(chatId);
+  } else if (state === "setting_token") {
+    const token = text.trim();
+    if (!/^[0-9]+:[A-Za-z0-9_-]+$/.test(token)) {
+      await send(chatId, "Format token bot tidak dikenali. Contoh: <code>123456:ABC-DEF...</code>");
+      return;
+    }
+    await setSetting("telegram_token", token);
+    await refreshSettings();
+    await send(chatId, "Token bot disimpan.");
+    await showSettingsMenu(chatId);
+  } else if (state === "setting_setup_new") {
+    const name = await addCustomSetup(text);
+    if (!name) {
+      await send(chatId, "Nama setup tidak boleh kosong. Ketik nama setup, maks 40 huruf.");
+      return;
+    }
+    await send(chatId, `Setup <b>${name}</b> ditambahkan ke pilihan.`);
+    await showSetupsMenu(chatId);
+  } else if (state === "setup_new" || state === "setup_other") {
+    const name = await addCustomSetup(text);
+    if (!name) {
+      await send(chatId, "Nama setup tidak boleh kosong. Ketik nama setup, maks 40 huruf.");
+      return;
+    }
+    data.setup = name;
+    await send(chatId, `Setup <b>${name}</b> ditambahkan ke pilihan.`);
     await saveSession(chatId, "emotion", data);
     await askEmotion(chatId, data);
   } else if (state === "notes") {
@@ -598,7 +838,13 @@ async function onText(chatId: string, rawText: string) {
     }
     await finishAndSummarize(chatId, data);
   } else if (state === "edit_setup_other") {
-    data.setup = text.slice(0, 60);
+    const name = await addCustomSetup(text);
+    if (!name) {
+      await send(chatId, "Nama setup tidak boleh kosong. Ketik nama setup, maks 40 huruf.");
+      return;
+    }
+    data.setup = name;
+    await send(chatId, `Setup <b>${name}</b> ditambahkan ke pilihan.`);
     await finishAndSummarize(chatId, data);
   } else if (state === "edit_notes") {
     data.notes = text.slice(0, 500);
@@ -624,6 +870,11 @@ async function onCallback(
   if (step === "edittrade") {
     const id = Number(value);
     if (Number.isFinite(id)) await startEditTrade(chatId, id);
+    return;
+  }
+
+  if (step === "setting" || step === "setting_currency" || step === "setting_delsetup") {
+    await handleSettingCallback(chatId, step, value);
     return;
   }
 
@@ -712,8 +963,9 @@ async function onCallback(
       );
     } else if (value === "setup") {
       await saveSession(chatId, "edit_menu", data);
-      const rows: [string, string][] = SETUPS.map((s) => [s, `edit_setup:${s}`]);
-      rows.push(["Lainnya (ketik)", "edit_setup:__other__"], ["Kembali", "edit:menu"]);
+      const setups = await allSetups();
+      const rows: [string, string][] = setups.map((s) => [s, `edit_setup:${s}`]);
+      rows.push(["+ Tambah setup baru", "edit_setup:__new__"], ["Kembali", "edit:menu"]);
       await send(chatId, "Pilih setup baru:", kb(chunkPairs(rows)));
     } else if (value === "emotion") {
       await saveSession(chatId, "edit_menu", data);
@@ -775,9 +1027,9 @@ async function onCallback(
     return;
   }
   if (step === "edit_setup") {
-    if (value === "__other__") {
+    if (value === "__new__" || value === "__other__") {
       await saveSession(chatId, "edit_setup_other", data);
-      await send(chatId, "Ketik setup / alasan entry baru (maks 60 huruf).");
+      await send(chatId, "Ketik nama setup baru (maks 40 huruf). Nanti ikut tersimpan di pilihan setup.");
     } else {
       data.setup = value;
       await finishAndSummarize(chatId, data);
@@ -839,9 +1091,9 @@ async function onCallback(
       }
     }
   } else if (step === "setup") {
-    if (value === "__other__") {
-      await saveSession(chatId, "setup_other", data);
-      await send(chatId, "Ketik setup / alasan entry (maks 60 huruf).");
+    if (value === "__new__" || value === "__other__") {
+      await saveSession(chatId, "setup_new", data);
+      await send(chatId, "Ketik nama setup baru (maks 40 huruf). Nanti ikut tersimpan di pilihan setup.");
       return;
     }
     data.setup = value;
