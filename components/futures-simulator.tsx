@@ -338,23 +338,22 @@ export function FuturesSimulator({
   }
 
   function deleteScenario(id: string) {
-    setScenarios((list) => {
-      const next = list.filter((s) => s.id !== id);
-      if (!next.length) {
-        const def: Scenario = {
+    const next = scenarios.filter((s) => s.id !== id);
+    if (!next.length) {
+      const def: Scenario = {
           id: `sc-${Date.now()}`,
           name: "Flex 50K",
           model: "flex",
           planId: "flex-50k",
           dllAddon: false,
           startDate: "",
-        };
-        setActiveId(def.id);
-        return [def];
-      }
-      if (id === activeId) setActiveId(next[0].id);
-      return next;
-    });
+      };
+      setScenarios([def]);
+      setActiveId(def.id);
+      return;
+    }
+    if (id === activeId) setActiveId(next[0].id);
+    setScenarios(next);
   }
 
   return (

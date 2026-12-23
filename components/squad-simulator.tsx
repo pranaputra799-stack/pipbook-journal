@@ -339,21 +339,20 @@ export function SquadSimulator({
   }
 
   function deleteScenario(id: string) {
-    setScenarios((list) => {
-      const next = list.filter((s) => s.id !== id);
-      if (!next.length) {
-        const def: Scenario = {
+    const next = scenarios.filter((s) => s.id !== id);
+    if (!next.length) {
+      const def: Scenario = {
           id: `squad-${Date.now()}`,
           name: "1-Step Lite 50K",
           planId: "lite-50k",
           startDate: "",
-        };
-        setActiveId(def.id);
-        return [def];
-      }
-      if (id === activeId) setActiveId(next[0].id);
-      return next;
-    });
+      };
+      setScenarios([def]);
+      setActiveId(def.id);
+      return;
+    }
+    if (id === activeId) setActiveId(next[0].id);
+    setScenarios(next);
   }
 
   return (
