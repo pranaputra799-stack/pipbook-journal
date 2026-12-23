@@ -1714,3 +1714,397 @@ details.card[open] > summary {
 .danger-form button {
   flex: none;
 }
+
+/* ============================================================
+   Futures simulator (FundedNext Futures)
+   ============================================================ */
+.futures-sim {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.f-model-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.f-model-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 4px;
+  min-height: 76px;
+  padding: 12px 14px;
+  text-align: left;
+  white-space: normal;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--panel-3);
+}
+.f-model-tab strong {
+  font-size: 14px;
+}
+.f-model-tab span {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--muted);
+  white-space: normal;
+}
+.f-model-tab.on {
+  border-color: rgba(53, 208, 127, 0.5);
+  background: rgba(53, 208, 127, 0.08);
+}
+.f-model-tab.on span {
+  color: #b8f3d4;
+}
+.f-size-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+.f-size {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 2px;
+  padding: 11px 14px;
+  text-align: left;
+  white-space: normal;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--panel-3);
+}
+.f-size strong {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.f-size-price {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.f-size-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.f-size.on {
+  border-color: rgba(53, 208, 127, 0.55);
+  background: rgba(53, 208, 127, 0.09);
+}
+.f-plan-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+.f-plan-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-3);
+  min-width: 0;
+}
+.f-plan-facts span {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.f-plan-facts strong {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.f-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  background: var(--panel-3);
+  white-space: nowrap;
+}
+.f-badge.challenge {
+  color: #8fdcff;
+  border-color: rgba(125, 211, 252, 0.4);
+  background: rgba(125, 211, 252, 0.1);
+}
+.f-badge.passed,
+.f-badge.funded {
+  color: var(--accent);
+  border-color: rgba(53, 208, 127, 0.45);
+  background: rgba(53, 208, 127, 0.1);
+}
+.f-badge.failed {
+  color: var(--danger);
+  border-color: rgba(244, 104, 94, 0.45);
+  background: rgba(244, 104, 94, 0.1);
+}
+.f-progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.f-progress {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--panel-3);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.f-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #1c9b62, #35d07f);
+  transition: width 0.25s ease;
+}
+.f-rule-line {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.f-rule-line strong {
+  font-size: 12.5px;
+}
+.f-rule-line span {
+  color: var(--muted);
+}
+.f-rule-line.warn {
+  border-color: #5c4620;
+  background: rgba(255, 208, 138, 0.07);
+}
+.f-rule-line.warn strong {
+  color: #ffd08a;
+}
+.f-reward-box {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.f-reward-box > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-3);
+  min-width: 0;
+}
+.f-reward-box strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.f-day-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.f-day-form .field {
+  flex: 1 1 150px;
+  margin-bottom: 0;
+}
+.f-day-form button {
+  flex: none;
+}
+.f-log-table {
+  min-width: 520px;
+}
+.f-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  white-space: normal;
+  max-width: 260px;
+}
+.f-flag {
+  font-size: 10.5px;
+  line-height: 1.4;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  white-space: normal;
+}
+.f-flag.warn {
+  color: #ffd08a;
+  border-color: #5c4620;
+  background: rgba(255, 208, 138, 0.08);
+}
+.f-flag.bad {
+  color: #ffb1aa;
+  border-color: #7a3430;
+  background: rgba(244, 104, 94, 0.12);
+}
+.f-flag.good {
+  color: #9df0c4;
+  border-color: var(--accent-dim);
+  background: rgba(53, 208, 127, 0.1);
+}
+.f-del {
+  min-height: 26px;
+  padding: 2px 7px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.f-del:hover {
+  color: var(--danger);
+  border-color: #46262a;
+}
+.f-rules-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.f-rules-list strong {
+  color: var(--text);
+}
+.f-rules-table {
+  min-width: 1120px;
+}
+.f-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 4px 18px;
+  margin: 12px 0;
+}
+.f-legend p {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .f-model-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .f-plan-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .f-model-tabs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .f-model-tab {
+    min-height: 0;
+  }
+  .f-size-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .f-reward-box {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .f-day-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .f-day-form .field {
+    flex: none;
+  }
+  .f-day-form button {
+    width: 100%;
+  }
+  .f-plan-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Futures: skenario tersimpan & rekap otomatis */
+.f-model-tabs {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+.f-scenarios {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.f-scenario {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-3);
+  padding: 6px;
+  min-width: 0;
+}
+.f-scenario.on {
+  border-color: rgba(53, 208, 127, 0.55);
+  background: rgba(53, 208, 127, 0.08);
+}
+.f-scenario-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 3px;
+  text-align: left;
+  white-space: normal;
+  padding: 8px 9px;
+  border: none;
+  background: transparent;
+  min-height: 0;
+}
+.f-scenario-open:hover {
+  background: transparent;
+}
+.f-scenario-open strong {
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.f-scenario-open .f-badge {
+  margin-top: 3px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+.f-scenario .f-del {
+  align-self: flex-start;
+}
+.f-scenario-fields {
+  margin-top: 2px;
+}
+.f-log-wrap {
+  max-height: 440px;
+  overflow: auto;
+}
+.f-log-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 1;
+}
+.f-log-table {
+  min-width: 780px;
+}
