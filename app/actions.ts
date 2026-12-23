@@ -66,10 +66,16 @@ export async function saveTradeEdit(fd: FormData) {
   const close_price = numOrNull(fd, "close_price");
   const autoProfit = str(fd, "auto_profit") === "1";
   let profit = numOr(fd, "profit", 0);
+  let warn = "";
 
   if (autoProfit) {
     if (close_price !== null && open_price !== null && volume > 0) {
-      profit = (await calcProfit(symbol, direction, volume, open_price, close_price)).profit;
+      const calc = await calcProfit(symbol, direction, volume, open_price, close_price);
+      if (calc.note === "tidak diketahui") {
+        warn = "Spesifikasi simbol tidak ditemukan, profit tidak bisa dihitung otomatis. Isi Profit manual.";
+      } else {
+        profit = calc.profit;
+      }
     } else {
       profit = 0;
     }
@@ -103,7 +109,9 @@ export async function saveTradeEdit(fd: FormData) {
   revalidatePath(`/trades/${id}`);
   revalidatePath("/calendar");
   revalidatePath("/jurnal");
-  redirect(`/trades/${id}?ok=Data%20trade%20diperbarui`);
+  redirect(
+    `/trades/${id}?ok=Data%20trade%20diperbarui${warn ? `&warn=${encodeURIComponent(warn)}` : ""}`,
+  );
 }
 
 export async function saveReview(fd: FormData) {

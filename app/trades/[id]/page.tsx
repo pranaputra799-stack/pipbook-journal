@@ -14,7 +14,7 @@ export default async function TradeDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ ok?: string; err?: string }>;
+  searchParams: Promise<{ ok?: string; err?: string; warn?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -78,6 +78,7 @@ export default async function TradeDetailPage({
       </div>
 
       {sp.ok ? <div className="banner">{sp.ok}</div> : null}
+      {sp.warn ? <div className="banner warn">{sp.warn}</div> : null}
       {sp.err ? <div className="banner warn">{sp.err}</div> : null}
       {isOpenPosition ? (
         <div className="banner warn">

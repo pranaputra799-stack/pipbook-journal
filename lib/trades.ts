@@ -141,19 +141,26 @@ export const symbolDigits = unstable_cache(
   { tags: ["symbols"], revalidate: 3600 },
 );
 
-/** Spesifikasi satu simbol untuk hitung P/L dari bot. */
+/** Spesifikasi satu simbol untuk hitung P/L dari bot / web. */
 export const symbolSpec = unstable_cache(
-  async (name: string) =>
-    queryOne<{
+  async (name: string) => {
+    // Cocokkan persis dulu (case-insensitive), lalu fallback ke simbol ber-suffix
+    // seperti CADJPY -> CADJPYx atau XAUUSD_ -> XAUUSDx.
+    const base = name.trim().toLowerCase().replace(/[^a-z0-9]+$/g, "");
+    return queryOne<{
       name: string;
       digits: number | null;
       tick_size: number | null;
       tick_value: number | null;
       contract_size: number | null;
     }>(
-      "select name, digits, tick_size, tick_value, contract_size from symbols where lower(name) = lower($1) limit 1",
-      [name],
-    ),
+      `select name, digits, tick_size, tick_value, contract_size from symbols
+       where lower(name) = lower($1) or lower(name) like $2
+       order by (lower(name) = lower($1)) desc, length(name) asc
+       limit 1`,
+      [name, `${base}%`],
+    );
+  },
   ["symbol-spec"],
   { tags: ["symbols"], revalidate: 3600 },
 );
