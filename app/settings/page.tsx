@@ -1,18 +1,20 @@
-import { registerWebhook, saveSettings } from "@/app/actions";
+import { deleteAllData, registerWebhook, saveSettings } from "@/app/actions";
 import { loadSettings, getSetting } from "@/lib/db";
+import { countTrades } from "@/lib/trades";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ ok?: string }>;
+  searchParams: Promise<{ ok?: string; err?: string }>;
 }) {
   const sp = await searchParams;
-  const [st, token, botChat] = await Promise.all([
+  const [st, token, botChat, totalTrades] = await Promise.all([
     loadSettings(),
     getSetting("telegram_token", ""),
     getSetting("telegram_chat_id", ""),
+    countTrades(),
   ]);
 
   return (
@@ -25,6 +27,7 @@ export default async function SettingsPage({
       </div>
 
       {sp.ok ? <div className="banner">{sp.ok}</div> : null}
+      {sp.err ? <div className="banner warn">{sp.err}</div> : null}
 
       <div className="settings-grid">
       <form action={saveSettings} className="card">
@@ -103,6 +106,24 @@ export default async function SettingsPage({
           Supabase Storage. Riwayat lama dimasukkan sekali lewat sync MT5. Trade baru diisi lewat bot
           Telegram dan dihitung P/L-nya dari spesifikasi simbol yang disimpan saat sync.
         </p>
+      </div>
+
+      <div className="card danger-zone">
+        <h2>Hapus semua data</h2>
+        <p className="small muted">
+          Menghapus <strong>{totalTrades} trade</strong>, seluruh catatan jurnal, sesi bot yang
+          sedang berjalan, dan semua foto chart di storage. Pengaturan akun, mata uang, modal awal,
+          dan token bot <strong>tidak</strong> ikut terhapus. Tindakan ini tidak bisa dibatalkan.
+        </p>
+        <form action={deleteAllData} className="danger-form">
+          <div className="field">
+            <label>Ketik HAPUS untuk konfirmasi</label>
+            <input name="confirm" placeholder="HAPUS" autoComplete="off" required />
+          </div>
+          <button className="danger" type="submit">
+            Hapus semua data
+          </button>
+        </form>
       </div>
       </div>
       </div>

@@ -1692,3 +1692,25 @@ details.card[open] > summary {
   flex: none;
   accent-color: var(--accent);
 }
+
+/* Zona hapus semua data */
+.danger-zone {
+  border-color: rgba(244, 104, 94, 0.32);
+  background: rgba(244, 104, 94, 0.05);
+}
+.danger-zone h2 {
+  color: var(--danger);
+}
+.danger-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.danger-form .field {
+  flex: 1 1 200px;
+  margin-bottom: 0;
+}
+.danger-form button {
+  flex: none;
+}

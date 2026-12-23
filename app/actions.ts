@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getSetting, query, setSetting } from "@/lib/db";
 import { insertTrade, getTrade } from "@/lib/trades";
 import { calcProfit } from "@/lib/pnl";
+import { deleteAllCharts } from "@/lib/storage";
 import { parseMt5History } from "@/lib/mt5";
 
 function str(fd: FormData, key: string) {
@@ -187,6 +188,25 @@ export async function importMt5(fd: FormData) {
   revalidatePath("/calendar");
   const msg = `Import selesai: ${added} trade ditambah, ${duplicate} duplikat dilewati, ${result.skipped} baris bukan trade.`;
   redirect(`/import?ok=${encodeURIComponent(msg)}`);
+}
+
+export async function deleteAllData(fd: FormData) {
+  const confirm = str(fd, "confirm");
+  if (confirm.toUpperCase() !== "HAPUS") {
+    redirect("/settings?err=" + encodeURIComponent('Konfirmasi salah. Ketik HAPUS untuk menghapus semua data.'));
+  }
+
+  await query("truncate table trades, bot_sessions restart identity");
+  await deleteAllCharts();
+
+  revalidateTag("trades");
+  revalidatePath("/");
+  revalidatePath("/trades");
+  revalidatePath("/jurnal");
+  revalidatePath("/calendar");
+  revalidatePath("/import");
+  revalidatePath("/settings");
+  redirect("/settings?ok=" + encodeURIComponent("Semua data trade, jurnal, sesi bot, dan foto chart sudah dihapus."));
 }
 
 export async function saveSettings(fd: FormData) {

@@ -40,3 +40,26 @@ export async function uploadChart(body: Buffer, name: string) {
   const { data } = sb.storage.from(BUCKET).getPublicUrl(name);
   return data.publicUrl;
 }
+
+/** Hapus semua foto chart di bucket (dipakai fitur hapus semua data). */
+export async function deleteAllCharts() {
+  try {
+    const sb = admin();
+    const names: string[] = [];
+    // Ambil bertahap kalau file banyak.
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await sb.storage.from(BUCKET).list("", { limit: 1000, offset });
+      if (error) break;
+      const batch = (data ?? []).filter((f) => f.name);
+      for (const f of batch) names.push(f.name);
+      if (batch.length < 1000) break;
+    }
+    for (let i = 0; i < names.length; i += 100) {
+      await sb.storage.from(BUCKET).remove(names.slice(i, i + 100));
+    }
+    return names.length;
+  } catch (e) {
+    console.error("hapus foto gagal:", (e as Error).message);
+    return 0;
+  }
+}
