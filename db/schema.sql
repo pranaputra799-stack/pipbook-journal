@@ -33,6 +33,12 @@ create index if not exists idx_trades_close on trades (close_time);
 create index if not exists idx_trades_symbol on trades (symbol);
 create index if not exists idx_trades_ticket on trades (ticket);
 
+-- Satu posisi MT5 (ticket) hanya boleh punya satu baris per akun. Sync ulang
+-- memperbarui baris yang sama, tidak pernah menggandakan data.
+create unique index if not exists uniq_trades_account_ticket
+  on trades (coalesce(account, ''), ticket)
+  where ticket is not null and ticket <> '';
+
 create table if not exists settings (
   key text primary key,
   value text not null
