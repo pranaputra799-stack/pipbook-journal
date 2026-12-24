@@ -235,6 +235,28 @@ export async function registerWebhook() {
     body: JSON.stringify({ url: target, allowed_updates: ["message", "callback_query"] }),
   });
   const json = (await res.json()) as { ok?: boolean; description?: string };
+  // Daftarkan menu perintah supaya muncul saat menekan tombol "/" di Telegram.
+  try {
+    await fetch(`https://api.telegram.org/bot${token}/setMyCommands`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        commands: [
+          { command: "start", description: "Mulai & panduan" },
+          { command: "hari", description: "Rekap hari ini" },
+          { command: "minggu", description: "Rekap 7 hari terakhir" },
+          { command: "bulan", description: "Rekap bulan ini" },
+          { command: "terakhir", description: "Lihat & edit trade terakhir" },
+          { command: "edit", description: "Ubah trade tersimpan" },
+          { command: "hapus", description: "Hapus trade terakhir" },
+          { command: "setting", description: "Pengaturan bot" },
+          { command: "batal", description: "Batalkan jurnal berjalan" },
+        ],
+      }),
+    });
+  } catch {
+    // menu perintah opsional; webhook tetap terdaftar walau ini gagal
+  }
   revalidatePath("/settings");
   const msg = json.ok
     ? "Webhook terdaftar. Coba kirim /start ke bot."

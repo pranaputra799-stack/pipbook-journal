@@ -1,8 +1,9 @@
 import sharp from "sharp";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { getSetting, loadSettings, query, queryOne, setSetting } from "./db";
-import { getTrade, insertTrade, topSymbols, updateBotTrade } from "./trades";
+import { deleteTrade, getTrade, insertTrade, topSymbols, updateBotTrade } from "./trades";
 import { calcProfit } from "./pnl";
+import { money, signed } from "./format";
 import { EMOTIONS } from "./types";
 import { uploadChart } from "./storage";
 
@@ -18,6 +19,25 @@ const SETUPS = [
 
 const MAX_WIDTH = 1280;
 const WEBP_QUALITY = 78;
+
+/** Amankan teks bebas pengguna sebelum dikirim dengan parse_mode HTML. */
+function esc(text: string | null | undefined) {
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/** Tanggal YYYY-MM-DD di WIB untuk hari ini (offset hari opsional). */
+function wibDay(offsetDays = 0) {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
 
 // ------------------------------------------------------------------ setup
 
@@ -281,7 +301,7 @@ async function showSummary(chatId: string, data: Data) {
   const title = isEdit ? `<b>Edit jurnal #${data.edit_id}</b>` : "<b>Ringkasan jurnal</b>";
   const lines = [
     title,
-    `Simbol: <b>${data.symbol}</b> ${(data.direction ?? "").toUpperCase()}`,
+    `Simbol: <b>${esc(data.symbol)}</b> ${(data.direction ?? "").toUpperCase()}`,
     `Entry: ${data.open_price}`,
     `SL: ${data.sl ?? "-"}`,
     `TP: ${data.tp ?? "-"}`,
@@ -294,7 +314,7 @@ async function showSummary(chatId: string, data: Data) {
         "P/L: <b>tidak diketahui</b> (spesifikasi simbol belum ada di data MT5 — isi manual lewat web)",
       );
     } else {
-      lines.push(`P/L: <b>${p >= 0 ? "+" : ""}${p.toFixed(2)} ${currency}</b> (${data.profit_note ?? "-"})`);
+      lines.push(`P/L: <b>${money(p, currency)}</b> (${esc(data.profit_note) || "-"})`);
     }
   } else {
     lines.push("Exit: belum (posisi terbuka)");
@@ -302,10 +322,10 @@ async function showSummary(chatId: string, data: Data) {
   }
   lines.push(
     `Lot: ${data.volume}`,
-    `Setup: ${data.setup || "-"}`,
-    `Emosi: ${data.emotion || "-"}`,
+    `Setup: ${esc(data.setup) || "-"}`,
+    `Emosi: ${esc(data.emotion) || "-"}`,
     `Ikut plan: ${data.plan_followed === 1 ? "Ya" : data.plan_followed === 0 ? "Tidak" : "-"}`,
-    `Catatan: ${data.notes || "-"}`,
+    `Catatan: ${esc(data.notes) || "-"}`,
   );
   await send(
     chatId,
@@ -426,7 +446,7 @@ async function startEditTrade(chatId: string, id: number) {
     profit_note: isOpen ? undefined : "nilai tersimpan",
   };
   await saveSession(chatId, "confirm", data);
-  await send(chatId, `Mengedit trade #${trade.id} (${trade.symbol}).`);
+  await send(chatId, `Mengedit trade #${trade.id} (${esc(trade.symbol)}).`);
   await showSummary(chatId, data);
 }
 
@@ -453,7 +473,7 @@ async function showRecentForEdit(chatId: string) {
     const pnl = `${net >= 0 ? "+" : ""}${net.toFixed(2)}`;
     const status = t.close_price === null ? " (terbuka)" : "";
     return [
-      `#${t.id} · ${t.symbol} · ${pnl}${status}`,
+      `#${t.id} · ${esc(t.symbol)} · ${pnl}${status}`,
       `edittrade:${t.id}`,
     ] as [string, string];
   });
@@ -486,7 +506,135 @@ async function onPhoto(chatId: string, msg: TgMessage) {
   await askSymbol(chatId);
 }
 
+
+// ------------------------------------------------------------------ rekap
+
+type StatRow = {
+  id: number;
+  symbol: string;
+  direction: "buy" | "sell";
+  volume: number;
+  profit: number;
+  commission: number;
+  swap: number;
+  close_price: number | null;
+  close_time: string;
+};
+
+function summariseRows(rows: StatRow[]) {
+  let wins = 0;
+  let losses = 0;
+  let net = 0;
+  let grossWin = 0;
+  let grossLoss = 0;
+  let best: number | null = null;
+  let worst: number | null = null;
+  for (const r of rows) {
+    const v = r.profit + r.commission + r.swap;
+    net += v;
+    if (v > 0) {
+      wins += 1;
+      grossWin += v;
+    } else if (v < 0) {
+      losses += 1;
+      grossLoss += Math.abs(v);
+    }
+    best = best === null ? v : Math.max(best, v);
+    worst = worst === null ? v : Math.min(worst, v);
+  }
+  const decided = wins + losses;
+  return {
+    count: rows.length,
+    wins,
+    losses,
+    net,
+    winRate: decided ? (wins / decided) * 100 : null,
+    avgWin: wins ? grossWin / wins : null,
+    avgLoss: losses ? grossLoss / losses : null,
+    best,
+    worst,
+  };
+}
+
+async function tradesSince(day: string, untilDay: string = wibDay()) {
+  return query<StatRow>(
+    `select id, symbol, direction, volume, profit, commission, swap, close_price, close_time
+     from trades
+     where close_price is not null
+       and (close_time + interval '7 hours')::date between $1::date and $2::date
+     order by close_time desc, id desc`,
+    [day, untilDay],
+  );
+}
+
+async function showRekap(chatId: string, period: "hari" | "minggu" | "bulan") {
+  const currency = await getSetting("currency", "USD");
+  const today = wibDay();
+  const from =
+    period === "hari" ? today : period === "minggu" ? wibDay(-6) : `${today.slice(0, 7)}-01`;
+  const rows = await tradesSince(from, today);
+  const s = summariseRows(rows);
+  const label =
+    period === "hari"
+      ? `Hari ini (${today})`
+      : period === "minggu"
+        ? "7 hari terakhir"
+        : `Bulan ${today.slice(0, 7)}`;
+
+  const lines = [
+    `<b>Rekap ${label}</b>`,
+    `Trade tertutup: <b>${s.count}</b>${s.count ? ` (${s.wins}W / ${s.losses}L)` : ""}`,
+    `Net P/L: <b>${money(s.net, currency)}</b>`,
+  ];
+  if (s.count > 0) {
+    lines.push(
+      `Win rate: <b>${s.winRate === null ? "-" : `${s.winRate.toFixed(0)}%`}</b>`,
+      `Rata-rata menang: ${s.avgWin === null ? "-" : money(s.avgWin, currency)}`,
+      `Rata-rata kalah: ${s.avgLoss === null ? "-" : money(-s.avgLoss, currency)}`,
+      `Terbaik: ${s.best === null ? "-" : signed(s.best, currency)} · Terburuk: ${
+        s.worst === null ? "-" : signed(s.worst, currency)
+      }`,
+    );
+  }
+  if (rows.length) {
+    lines.push("");
+    for (const r of rows.slice(0, 5)) {
+      const v = r.profit + r.commission + r.swap;
+      lines.push(
+        `#${r.id} ${esc(r.symbol)} ${r.direction.toUpperCase()} ${r.volume} → <b>${signed(
+          v,
+          currency,
+        )}</b>`,
+      );
+    }
+    if (rows.length > 5) lines.push(`… dan ${rows.length - 5} trade lain`);
+  }
+  await send(chatId, lines.join("\n"));
+}
+
+async function askDeleteLast(chatId: string) {
+  const row = await queryOne<StatRow>(
+    `select id, symbol, direction, volume, profit, commission, swap, close_price, close_time
+     from trades order by id desc limit 1`,
+  );
+  if (!row) {
+    await send(chatId, "Belum ada trade yang tersimpan.");
+    return;
+  }
+  const currency = await getSetting("currency", "USD");
+  const v = row.profit + row.commission + row.swap;
+  await send(
+    chatId,
+    `Hapus trade terakhir?\n<b>#${row.id} ${esc(row.symbol)} ${row.direction.toUpperCase()} ${row.volume}</b> · ${signed(
+      v,
+      currency,
+    )}\n\nTindakan ini tidak bisa dibatalkan.`,
+    kb([[["Ya, hapus", `hapusok:${row.id}`], ["Batal", "hapusno"]]]),
+  );
+}
+
 // ------------------------------------------------------------------ /setting
+
 
 async function showSettingsMenu(chatId: string) {
   await saveSession(chatId, "settings_menu", {});
@@ -497,10 +645,10 @@ async function showSettingsMenu(chatId: string) {
     "<b>Pengaturan Pipbook</b>",
     `Modal awal: <b>${s.initialBalance}</b>`,
     `Mata uang: <b>${s.currency}</b>`,
-    `Label akun: <b>${s.accountLabel || "-"}</b>`,
+    `Label akun: <b>${esc(s.accountLabel) || "-"}</b>`,
     `Alamat web: <b>${s.appUrl || "-"}</b>`,
     `Token bot: <b>${token ? `tersimpan (••••${token.slice(-4)})` : "belum diisi"}</b>`,
-    `Setup tambahan: ${setups.length ? setups.join(", ") : "-"}`,
+    `Setup tambahan: ${setups.length ? setups.map(esc).join(", ") : "-"}`,
     "",
     "Pilih yang mau diubah:",
   ];
@@ -519,7 +667,7 @@ async function showSettingsMenu(chatId: string) {
 async function showSetupsMenu(chatId: string) {
   await saveSession(chatId, "settings_menu", {});
   const custom = await getCustomSetups();
-  const rows: [string, string][] = custom.map((s, i) => [`🗑 ${s}`, `setting_delsetup:${i}`]);
+  const rows: [string, string][] = custom.map((s, i) => [`🗑 ${esc(s)}`, `setting_delsetup:${i}`]);
   rows.push(["+ Tambah setup baru", "setting:addsetup"], ["Kembali", "setting:menu"]);
   const lines = [
     "<b>Setup tambahan</b>",
@@ -617,7 +765,7 @@ async function handleSettingCallback(chatId: string, step: string, value: string
       const removed = custom.splice(idx, 1)[0];
       await setSetting("custom_setups", JSON.stringify(custom));
       revalidateTag("settings");
-      await send(chatId, `Setup <b>${removed}</b> dihapus dari pilihan.`);
+      await send(chatId, `Setup <b>${esc(removed)}</b> dihapus dari pilihan.`);
     }
     await showSetupsMenu(chatId);
   }
@@ -637,8 +785,37 @@ async function onText(chatId: string, rawText: string) {
         "1. Kirim foto chart.\n" +
         "2. Jawab pertanyaan singkat dari bot.\n" +
         "3. Bot hitung P/L dan simpan ke web jurnal.\n\n" +
-        "Perintah: /edit untuk mengubah trade tersimpan, /setting untuk pengaturan, /batal untuk membatalkan.",
+        "<b>Perintah</b>\n" +
+        "/hari — rekap hari ini\n" +
+        "/minggu — rekap 7 hari terakhir\n" +
+        "/bulan — rekap bulan ini\n" +
+        "/terakhir — lihat &amp; edit trade terakhir\n" +
+        "/hapus — hapus trade terakhir\n" +
+        "/edit — ubah trade tersimpan\n" +
+        "/setting — pengaturan bot\n" +
+        "/batal — batalkan jurnal yang sedang diisi",
     );
+    return;
+  }
+
+  if (text === "/hari") {
+    await showRekap(chatId, "hari");
+    return;
+  }
+  if (text === "/minggu") {
+    await showRekap(chatId, "minggu");
+    return;
+  }
+  if (text === "/bulan") {
+    await showRekap(chatId, "bulan");
+    return;
+  }
+  if (text === "/hapus") {
+    await askDeleteLast(chatId);
+    return;
+  }
+  if (text === "/terakhir") {
+    await showRecentForEdit(chatId);
     return;
   }
 
@@ -738,7 +915,7 @@ async function onText(chatId: string, rawText: string) {
     const label = text === "-" ? "" : text.replace(/\s+/g, " ").slice(0, 60);
     await setSetting("account_label", label);
     await refreshSettings();
-    await send(chatId, `Label akun disimpan: <b>${label || "(kosong)"}</b>.`);
+    await send(chatId, `Label akun disimpan: <b>${esc(label) || "(kosong)"}</b>.`);
     await showSettingsMenu(chatId);
   } else if (state === "setting_url") {
     const url = text === "-" ? "" : text.trim().replace(/\/+$/, "");
@@ -748,7 +925,7 @@ async function onText(chatId: string, rawText: string) {
     }
     await setSetting("app_url", url);
     await refreshSettings();
-    await send(chatId, `Alamat web disimpan: <b>${url || "(kosong)"}</b>.`);
+    await send(chatId, `Alamat web disimpan: <b>${esc(url) || "(kosong)"}</b>.`);
     await showSettingsMenu(chatId);
   } else if (state === "setting_token") {
     const token = text.trim();
@@ -766,7 +943,7 @@ async function onText(chatId: string, rawText: string) {
       await send(chatId, "Nama setup tidak boleh kosong. Ketik nama setup, maks 40 huruf.");
       return;
     }
-    await send(chatId, `Setup <b>${name}</b> ditambahkan ke pilihan.`);
+    await send(chatId, `Setup <b>${esc(name)}</b> ditambahkan ke pilihan.`);
     await showSetupsMenu(chatId);
   } else if (state === "setup_new" || state === "setup_other") {
     const name = await addCustomSetup(text);
@@ -775,7 +952,7 @@ async function onText(chatId: string, rawText: string) {
       return;
     }
     data.setup = name;
-    await send(chatId, `Setup <b>${name}</b> ditambahkan ke pilihan.`);
+    await send(chatId, `Setup <b>${esc(name)}</b> ditambahkan ke pilihan.`);
     await saveSession(chatId, "emotion", data);
     await askEmotion(chatId, data);
   } else if (state === "notes") {
@@ -844,7 +1021,7 @@ async function onText(chatId: string, rawText: string) {
       return;
     }
     data.setup = name;
-    await send(chatId, `Setup <b>${name}</b> ditambahkan ke pilihan.`);
+    await send(chatId, `Setup <b>${esc(name)}</b> ditambahkan ke pilihan.`);
     await finishAndSummarize(chatId, data);
   } else if (state === "edit_notes") {
     data.notes = text.slice(0, 500);
@@ -875,6 +1052,23 @@ async function onCallback(
 
   if (step === "setting" || step === "setting_currency" || step === "setting_delsetup") {
     await handleSettingCallback(chatId, step, value);
+    return;
+  }
+
+  if (step === "hapusok") {
+    const id = Number(value);
+    if (Number.isFinite(id)) {
+      await deleteTrade(id);
+      revalidatePath("/");
+      revalidatePath("/trades");
+      revalidatePath("/calendar");
+      revalidatePath("/jurnal");
+      await send(chatId, `🗑 Trade #${id} dihapus.`);
+    }
+    return;
+  }
+  if (step === "hapusno") {
+    await send(chatId, "Dibatalkan. Tidak ada data yang dihapus.");
     return;
   }
 

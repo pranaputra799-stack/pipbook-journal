@@ -47,6 +47,12 @@ export async function getTrade(id: number) {
   return cachedGetTrade(id);
 }
 
+/** Hapus satu trade (dipakai /hapus di bot). */
+export async function deleteTrade(id: number) {
+  await query("delete from trades where id = $1", [id]);
+  revalidateTag("trades");
+}
+
 export async function insertTrade(t: NewTrade) {
   const rows = await query<{ id: string }>(
     `insert into trades (ticket, account, symbol, direction, volume, open_price, close_price, sl, tp,
