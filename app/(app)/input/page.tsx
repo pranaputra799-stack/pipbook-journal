@@ -35,9 +35,10 @@ export default async function InputPage({
       profit_loss: 0,
       status: "Open",
     };
-  } else if (params.tanggal) {
+  } else if (params.tanggal && /^\d{4}-\d{2}-\d{2}$/.test(params.tanggal)) {
     initialTrade = {
-      entry_time: `${params.tanggal}T09:00:00.000Z`,
+      // 09:00 WIB, not UTC — the form edits the wall clock in WIB.
+      entry_time: `${params.tanggal}T09:00:00+07:00`,
     };
   }
 
@@ -54,6 +55,7 @@ export default async function InputPage({
       <DailyLimitAlert
         todayPnl={todayPnl}
         account={fundedAccount}
+        startingBalance={fundedAccount?.starting_balance ?? 10000}
         tradesToday={todayClosed.length}
         className="mx-3 mt-4 sm:mx-6 md:mx-8"
       />

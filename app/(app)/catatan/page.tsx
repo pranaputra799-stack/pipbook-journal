@@ -16,8 +16,11 @@ const MOODS = [
   { label: "Percaya diri", icon: "🎯" },
 ];
 
-function getWeekKey(date: Date) {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+// ISO week key, computed from the WIB calendar day of the instant so week
+// boundaries match the rest of the app (and do not depend on server timezone).
+function getWeekKey(iso: string) {
+  const [year, month, day] = dayKeyWib(iso).split("-").map(Number);
+  const d = new Date(Date.UTC(year, month - 1, day));
   const dayNum = d.getUTCDay() || 7;
   d.setUTCDate(d.getUTCDate() + 4 - dayNum);
   const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
@@ -43,7 +46,9 @@ export default async function CatatanPage({
   const currentTab = params.tab === "mingguan" ? "mingguan" : "harian";
   const today = dayKeyWib(new Date().toISOString());
   const day = params.hari ?? today;
-  const currentWeek = params.minggu ?? getWeekKey(new Date());
+  const currentWeek = /^\d{4}-W\d{2}$/.test(params.minggu ?? "")
+    ? (params.minggu as string)
+    : getWeekKey(new Date().toISOString());
 
   const prevDay = shiftDay(day, -1);
   const nextDay = shiftDay(day, 1);
@@ -71,10 +76,9 @@ export default async function CatatanPage({
   const weeklyJournalled = notes.filter((entry) => Boolean(entry.day?.startsWith("W-")));
 
   // Calculate stats for current week
-  const weekTrades = allTrades.filter((t) => {
-    const d = new Date(t.exit_time ?? t.entry_time);
-    return getWeekKey(d) === currentWeek && t.status === "Done";
-  });
+  const weekTrades = allTrades.filter(
+    (t) => t.status === "Done" && getWeekKey(t.exit_time ?? t.entry_time) === currentWeek,
+  );
   const weekSummary = summarise(weekTrades);
 
   return (

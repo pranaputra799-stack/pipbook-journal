@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   formatDateWib,
-  formatMoney,
   formatSignedMoney,
   formatSignedPercent,
   pnlClass,
@@ -88,14 +87,12 @@ export function PerformanceHeatmap({
     return Array.from(years).sort((a, b) => b - a);
   }, [dayMap]);
 
-  const [selectedYear, setSelectedYear] = useState<number>(availableYears[0]);
-
-  // Keep selectedYear in sync when trade data changes (new year's trades added)
-  useEffect(() => {
-    if (!availableYears.includes(selectedYear)) {
-      setSelectedYear(availableYears[0]);
-    }
-  }, [availableYears, selectedYear]);
+  const [pickedYear, setPickedYear] = useState<number | null>(null);
+  // Fall back to the newest year automatically when the picked one vanishes.
+  const selectedYear =
+    pickedYear !== null && availableYears.includes(pickedYear)
+      ? pickedYear
+      : availableYears[0];
 
   // Calculate year metrics
   const stats = useMemo(() => {
@@ -234,7 +231,7 @@ export function PerformanceHeatmap({
               <button
                 key={yr}
                 type="button"
-                onClick={() => setSelectedYear(yr)}
+                onClick={() => setPickedYear(yr)}
                 className={`num px-2.5 py-1 transition-colors ${
                   selectedYear === yr
                     ? "bg-raised text-brass font-semibold"
@@ -289,7 +286,7 @@ export function PerformanceHeatmap({
         <div className="inline-block min-w-[760px]">
           {/* Month labels header */}
           <div className="mb-1 flex pl-8 text-[10px] text-muted font-mono">
-            {MONTH_NAMES.map((name, i) => (
+            {MONTH_NAMES.map((name) => (
               <div key={name} style={{ width: `${100 / 12}%` }} className="truncate">
                 {name}
               </div>

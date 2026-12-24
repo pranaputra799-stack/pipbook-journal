@@ -33,6 +33,34 @@ const COLORS = [
   { name: "White", hex: "#ffffff" },
 ];
 
+// Arrow drawing helper (module scope so the redraw effect can call it safely).
+function drawArrow(
+  ctx: CanvasRenderingContext2D,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  width: number,
+) {
+  const headlen = Math.max(14, width * 4.5);
+  const dx = toX - fromX;
+  const dy = toY - fromY;
+  const angle = Math.atan2(dy, dx);
+
+  ctx.beginPath();
+  ctx.moveTo(fromX, fromY);
+  ctx.lineTo(toX, toY);
+  ctx.stroke();
+
+  // Arrowhead
+  ctx.beginPath();
+  ctx.moveTo(toX, toY);
+  ctx.lineTo(toX - headlen * Math.cos(angle - Math.PI / 6), toY - headlen * Math.sin(angle - Math.PI / 6));
+  ctx.lineTo(toX - headlen * Math.cos(angle + Math.PI / 6), toY - headlen * Math.sin(angle + Math.PI / 6));
+  ctx.closePath();
+  ctx.fill();
+}
+
 export function ScreenshotAnnotator({
   tradeId,
   initialImageUrl,
@@ -54,7 +82,7 @@ export function ScreenshotAnnotator({
   const [currentAnnotation, setCurrentAnnotation] = useState<AnnotationItem | null>(null);
 
   // Manual Crop Rect (in image pixel space)
-  const [cropBox, setCropBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [, setCropBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
 
   const [isUploading, setIsUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(false);
@@ -162,34 +190,6 @@ export function ScreenshotAnnotator({
       }
     }
   }, [imgElement, annotations, currentAnnotation]);
-
-  // Arrow drawing helper
-  const drawArrow = (
-    ctx: CanvasRenderingContext2D,
-    fromX: number,
-    fromY: number,
-    toX: number,
-    toY: number,
-    width: number,
-  ) => {
-    const headlen = Math.max(14, width * 4.5);
-    const dx = toX - fromX;
-    const dy = toY - fromY;
-    const angle = Math.atan2(dy, dx);
-
-    ctx.beginPath();
-    ctx.moveTo(fromX, fromY);
-    ctx.lineTo(toX, toY);
-    ctx.stroke();
-
-    // Arrowhead
-    ctx.beginPath();
-    ctx.moveTo(toX, toY);
-    ctx.lineTo(toX - headlen * Math.cos(angle - Math.PI / 6), toY - headlen * Math.sin(angle - Math.PI / 6));
-    ctx.lineTo(toX - headlen * Math.cos(angle + Math.PI / 6), toY - headlen * Math.sin(angle + Math.PI / 6));
-    ctx.closePath();
-    ctx.fill();
-  };
 
   // Auto-Crop: Detect uniform border margins (e.g. black bars or window margins)
   const handleAutoCrop = () => {

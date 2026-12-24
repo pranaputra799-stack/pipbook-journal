@@ -30,8 +30,19 @@ export async function listTrades(filters: TradeFilters = {}): Promise<Trade[]> {
 
   let query = supabase.from("trades").select("*").order("entry_time", { ascending: false });
 
-  if (bounds.from) query = query.gte("entry_time", bounds.from);
-  if (bounds.to) query = query.lte("entry_time", bounds.to);
+  // Trade belongs to the WIB day of its EXIT time (falls back to entry_time while
+  // the position is still open). Grouping in the UI uses the same rule, so the
+  // date filter must follow it too or totals drift from the calendar/daily bars.
+  if (bounds.from) {
+    query = query.or(
+      `exit_time.gte.${bounds.from},and(exit_time.is.null,entry_time.gte.${bounds.from})`,
+    );
+  }
+  if (bounds.to) {
+    query = query.or(
+      `exit_time.lte.${bounds.to},and(exit_time.is.null,entry_time.lte.${bounds.to})`,
+    );
+  }
   if (filters.accountId) query = query.eq("account_id", filters.accountId);
   if (filters.pair) query = query.eq("pair", filters.pair);
   if (filters.direction) query = query.eq("direction", filters.direction);

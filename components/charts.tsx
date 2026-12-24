@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import type { EquityPoint } from "@/lib/stats";
 import {
   formatDateWib,
   formatDateTimeWib,
   formatMoney,
-  formatPercent,
   formatSignedMoney,
   formatSignedPercent,
   pnlClass,
@@ -32,12 +31,16 @@ export function EquityChart({
   onUnitChange?: (unit: "dollar" | "percent") => void;
 }) {
   const [internalUnit, setInternalUnit] = useState<"dollar" | "percent">(unit);
+  const [prevUnit, setPrevUnit] = useState(unit);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const clipId = useId();
 
-  useEffect(() => {
+  // Sync with the prop while rendering (React's recommended pattern) instead
+  // of setting state inside an effect, which triggers an extra render pass.
+  if (prevUnit !== unit) {
+    setPrevUnit(unit);
     setInternalUnit(unit);
-  }, [unit]);
+  }
 
   const currentUnit = onUnitChange ? unit : internalUnit;
   const toggleUnit = (next: "dollar" | "percent") => {
@@ -394,15 +397,18 @@ export function DrawdownChart({
 }) {
   const [internalUnit, setInternalUnit] = useState<"dollar" | "percent">(unit);
   const [internalMode, setInternalMode] = useState<"dinamis" | "statis">(mode);
+  const [prevUnit, setPrevUnit] = useState(unit);
+  const [prevMode, setPrevMode] = useState(mode);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 
-  useEffect(() => {
+  if (prevUnit !== unit) {
+    setPrevUnit(unit);
     setInternalUnit(unit);
-  }, [unit]);
-
-  useEffect(() => {
+  }
+  if (prevMode !== mode) {
+    setPrevMode(mode);
     setInternalMode(mode);
-  }, [mode]);
+  }
 
   const currentUnit = onUnitChange ? unit : internalUnit;
   const currentMode = onModeChange ? mode : internalMode;

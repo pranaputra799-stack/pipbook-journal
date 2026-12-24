@@ -26,24 +26,14 @@ export function CommandPalette() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setIsOpen((prev) => !prev);
-      } else if (e.key === "Escape" && isOpen) {
-        e.preventDefault();
+      } else if (e.key === "Escape") {
         setIsOpen(false);
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
-
-  // Focus input on open
-  useEffect(() => {
-    if (isOpen) {
-      setQuery("");
-      setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
-  }, [isOpen]);
+  }, []);
 
   const items: CommandItem[] = useMemo(() => {
     const nav = (path: string) => () => {
@@ -246,8 +236,13 @@ export function CommandPalette() {
           <span className="text-base text-muted">🔍</span>
           <input
             ref={inputRef}
+            autoFocus
             type="text"
             value={query}
+            onFocus={() => {
+              setQuery("");
+              setSelectedIndex(0);
+            }}
             onChange={(e) => {
               setQuery(e.target.value);
               setSelectedIndex(0);

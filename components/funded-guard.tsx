@@ -1,4 +1,4 @@
-import { formatMoney, formatPercent, formatSignedMoney } from "@/lib/format";
+import { formatMoney, formatSignedMoney } from "@/lib/format";
 import type { Account } from "@/lib/types";
 import { Panel, PanelHead } from "@/components/ui";
 

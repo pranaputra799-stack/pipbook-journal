@@ -92,6 +92,9 @@ export async function createTrade(form: FormData) {
 
   revalidatePath("/trades");
   revalidatePath("/dashboard");
+  revalidatePath("/statistik");
+  revalidatePath("/calendar");
+  revalidatePath("/catatan");
   redirect(`/trades/${data.id}`);
 }
 
@@ -107,6 +110,9 @@ export async function updateTrade(id: string, form: FormData) {
   revalidatePath("/trades");
   revalidatePath(`/trades/${id}`);
   revalidatePath("/dashboard");
+  revalidatePath("/statistik");
+  revalidatePath("/calendar");
+  revalidatePath("/catatan");
   redirect(`/trades/${id}`);
 }
 
@@ -119,6 +125,9 @@ export async function deleteTrade(id: string) {
 
   revalidatePath("/trades");
   revalidatePath("/dashboard");
+  revalidatePath("/statistik");
+  revalidatePath("/calendar");
+  revalidatePath("/catatan");
   redirect("/trades");
 }
 
@@ -205,6 +214,7 @@ export async function importTrades(tradesToInsert: Array<Record<string, unknown>
   revalidatePath("/dashboard");
   revalidatePath("/calendar");
   revalidatePath("/statistik");
+  revalidatePath("/catatan");
 
   return { count: rows.length, success: true };
 }

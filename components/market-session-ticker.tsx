@@ -27,7 +27,6 @@ export function MarketSessionTicker({ className = "" }: { className?: string }) 
   });
 
   useEffect(() => {
-    setMounted(true);
     const update = () => {
       const now = new Date();
 
@@ -82,9 +81,17 @@ export function MarketSessionTicker({ className = "" }: { className?: string }) 
       });
     };
 
-    update();
-    const interval = setInterval(update, 10000); // Update every 10s
-    return () => clearInterval(interval);
+    // Defer the first tick so the client clock never renders during hydration.
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const kickoff = setTimeout(() => {
+      setMounted(true);
+      update();
+      interval = setInterval(update, 10000); // Update every 10s
+    }, 0);
+    return () => {
+      clearTimeout(kickoff);
+      if (interval) clearInterval(interval);
+    };
   }, []);
 
   if (!mounted) {

@@ -150,12 +150,31 @@ export function formatDuration(fromIso: string, toIso: string | null): string {
 }
 
 // Turns "" or garbage into null so numeric columns stay clean.
+// Accepts "1,234.56", "1.234,56" (Indonesian), "$1,200", and plain numbers.
 export function toNullableNumber(value: FormDataEntryValue | null): number | null {
   if (value === null) return null;
-  const text = String(value).trim();
-  if (text === "") return null;
-  const parsed = Number(text.replace(/[^0-9.\-]/g, ""));
-  return Number.isNaN(parsed) ? null : parsed;
+  let text = String(value).trim().replace(/[^0-9.,\-]/g, "");
+  if (text === "" || text === "-") return null;
+
+  const hasComma = text.includes(",");
+  const hasDot = text.includes(".");
+  if (hasComma && hasDot) {
+    // Whichever separator comes last is the decimal separator.
+    if (text.lastIndexOf(",") > text.lastIndexOf(".")) {
+      text = text.replace(/\./g, "").replace(",", ".");
+    } else {
+      text = text.replace(/,/g, "");
+    }
+  } else if (hasComma) {
+    const parts = text.split(",");
+    // "1,234" as thousands vs "1,5" as decimal: only treat as thousands
+    // when every group after the first has exactly 3 digits.
+    const thousands = parts.length > 1 && parts.slice(1).every((part) => part.length === 3);
+    text = thousands ? parts.join("") : parts.join(".");
+  }
+
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 export function toNumber(value: FormDataEntryValue | null, fallback = 0): number {

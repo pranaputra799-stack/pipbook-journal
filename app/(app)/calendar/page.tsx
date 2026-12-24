@@ -45,16 +45,20 @@ export default async function CalendarPage({
 }) {
   const params = await searchParams;
   const todayKey = dayKeyWib(new Date().toISOString());
-  const monthParam = params.bulan ?? todayKey.slice(0, 7);
+  const requestedMonth = params.bulan ?? "";
+  const monthParam = /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)
+    ? requestedMonth
+    : todayKey.slice(0, 7);
 
   const [yearText, monthText] = monthParam.split("-");
-  const year = Number(yearText) || Number(todayKey.slice(0, 4));
-  const month = Number(monthText) || Number(todayKey.slice(5, 7));
+  const year = Number(yearText);
+  const month = Number(monthText);
 
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const [trades, accounts] = await Promise.all([
     listTrades({
       from: `${monthParam}-01`,
-      to: `${monthParam}-31`,
+      to: `${monthParam}-${String(lastDay).padStart(2, "0")}`,
     }),
     listAccounts(),
   ]);

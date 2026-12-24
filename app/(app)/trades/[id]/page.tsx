@@ -31,7 +31,9 @@ export default async function TradeDetailPage({ params }: { params: Params }) {
   if (!trade) notFound();
 
   const activeAcc = accounts.find((a) => a.id === trade.account_id);
-  const startingBalance = activeAcc?.starting_balance ?? 10000;
+  const startingBalance =
+    activeAcc?.starting_balance ??
+    (accounts.reduce((sum, account) => sum + account.starting_balance, 0) || 10000);
   const pct = startingBalance > 0 ? (trade.profit_loss / startingBalance) * 100 : 0;
 
   const screenshots = await listScreenshots(trade.id);

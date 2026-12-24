@@ -34,6 +34,9 @@ export async function createAccount(form: FormData) {
 
   revalidatePath("/pengaturan");
   revalidatePath("/dashboard");
+  revalidatePath("/trades");
+  revalidatePath("/statistik");
+  revalidatePath("/calendar");
 }
 
 export async function updateAccount(id: string, form: FormData) {
@@ -47,6 +50,9 @@ export async function updateAccount(id: string, form: FormData) {
 
   revalidatePath("/pengaturan");
   revalidatePath("/dashboard");
+  revalidatePath("/trades");
+  revalidatePath("/statistik");
+  revalidatePath("/calendar");
 }
 
 export async function deleteAccount(id: string) {
@@ -59,4 +65,7 @@ export async function deleteAccount(id: string) {
 
   revalidatePath("/pengaturan");
   revalidatePath("/dashboard");
+  revalidatePath("/trades");
+  revalidatePath("/statistik");
+  revalidatePath("/calendar");
 }

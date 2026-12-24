@@ -117,8 +117,8 @@ export default async function StatistikPage({
   const selected = accounts.find((account) => account.id === params.akun);
   const accountName = selected?.name;
   const startingBalance =
-    selected?.starting_balance ??
-    accounts.reduce((sum, account) => sum + account.starting_balance, 0);
+    (selected?.starting_balance ??
+      accounts.reduce((sum, account) => sum + account.starting_balance, 0)) || 10000;
 
   const closed = trades.filter((trade) => trade.status === "Done");
   const summary = summarise(trades);

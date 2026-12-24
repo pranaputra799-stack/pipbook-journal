@@ -112,8 +112,13 @@ export default async function DashboardPage({
   const todayKey = dayKeyWib(new Date().toISOString());
   const todayPnl = dayMap.get(todayKey)?.pnl ?? 0;
 
-  // Check if active account or any account is funded
-  const fundedAccount = activeAccount?.type === "funded" ? activeAccount : accounts.find((a) => a.type === "funded");
+  // Guard only the account whose numbers are on screen. When no account is
+  // selected, fall back to the first funded account.
+  const fundedAccount = activeAccount
+    ? activeAccount.type === "funded"
+      ? activeAccount
+      : undefined
+    : accounts.find((a) => a.type === "funded");
 
   return (
     <>
@@ -270,7 +275,7 @@ export default async function DashboardPage({
       {/* Daily P/L Limit Alert Banner */}
       <DailyLimitAlert
         todayPnl={todayPnl}
-        account={fundedAccount ?? activeAccount}
+        account={activeAccount ?? fundedAccount}
         startingBalance={startingBalance}
         tradesToday={dayMap.get(todayKey)?.count ?? 0}
         className="mx-4 mt-5 md:mx-8"
