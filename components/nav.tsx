@@ -10,6 +10,7 @@ const items = [
   { href: "/futures", label: "Futures", ico: "◈" },
   { href: "/cfd", label: "CFD", ico: "◉" },
   { href: "/squad", label: "Squad", ico: "◍" },
+  { href: "/instant", label: "Instant Funding", ico: "◎" },
   { href: "/calendar", label: "Kalender", ico: "▦" },
   { href: "/import", label: "Import MT5", ico: "⤓" },
   { href: "/settings", label: "Pengaturan", ico: "⚙" },
