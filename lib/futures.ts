@@ -261,6 +261,9 @@ export function fmtUsd(n: number, opts: { sign?: boolean; decimals?: number } = 
 }
 
 export function fmtCompact(n: number) {
-  if (n >= 1000) return `$${Math.round(n / 1000)}K`;
+  if (n >= 1000) {
+    const k = n / 1000;
+    return `$${Number.isInteger(k) ? k : k.toFixed(1)}K`;
+  }
   return `$${n}`;
 }

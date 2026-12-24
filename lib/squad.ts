@@ -1,15 +1,16 @@
-// Data aturan & harga FundedSquad 1-Step Lite & 1-Step Flex.
-// Sumber: fundedsquad.com/1-step, fundedsquad.com/pricing,
-// intercom.help/fundedsquad (One-Step Lite / One-Step Flex / Daily Drawdown /
-// 20% Evaluation Bonus / 1 Step Model Scaling Plan), Desember 2026.
+// Data aturan & harga FundedSquad 1-Step Lite, 1-Step Flex, dan Instant Flex.
+// Sumber: fundedsquad.com/1-step, fundedsquad.com/instant, fundedsquad.com/pricing,
+// intercom.help/fundedsquad (One-Step Lite / One-Step Flex / Instant Flex Overview /
+// Daily Drawdown / 20% Evaluation Bonus / 1 Step Model Scaling Plan), Desember 2026.
 // Aturan & harga bisa berubah — cek ulang di situs resmi sebelum membeli.
 
-export type SquadModelId = "lite" | "flex";
+export type SquadModelId = "lite" | "flex" | "instant_flex";
 
 export type SquadModel = {
   id: SquadModelId;
   name: string;
   tagline: string;
+  instant: boolean;
   targetPct: number;
   dailyLossPct: number;
   maxLossPct: number;
@@ -37,7 +38,9 @@ export const SQUAD_RULES = {
   bonusPct: 20,
   bonusUnlockSharePct: 5,
   minPayout: 100,
-  payoutNote: "Bi-weekly (Lite: on-demand dengan add-on), 99% diproses dalam 48 jam",
+  instantMinPayout: 100,
+  instantMaxPayoutPct: 4,
+  payoutNote: "99% reward diproses dalam 48 jam",
 };
 
 export const SQUAD_MODELS: SquadModel[] = [
@@ -45,6 +48,7 @@ export const SQUAD_MODELS: SquadModel[] = [
     id: "lite",
     name: "1-Step Lite",
     tagline: "Target 8% · drawdown static 7% · leverage 1:100",
+    instant: false,
     targetPct: 8,
     dailyLossPct: 3,
     maxLossPct: 7,
@@ -63,6 +67,7 @@ export const SQUAD_MODELS: SquadModel[] = [
     id: "flex",
     name: "1-Step Flex",
     tagline: "Target 9% · drawdown static 10% · bonus evaluasi 20%",
+    instant: false,
     targetPct: 9,
     dailyLossPct: 3,
     maxLossPct: 10,
@@ -76,6 +81,25 @@ export const SQUAD_MODELS: SquadModel[] = [
     floatingRulePct: 1.5,
     lowSplitPct: 20,
     feeRefundable: true,
+  },
+  {
+    id: "instant_flex",
+    name: "Instant Flex",
+    tagline: "Langsung funded · DD static 5% · tanpa consistency",
+    instant: true,
+    targetPct: 0,
+    dailyLossPct: 3,
+    maxLossPct: 5,
+    minDays: 4,
+    minDayProfitPct: 0.5,
+    leverage: "FX 1:50 · Gold & Indices 1:10 · Crypto 1:2",
+    payoutText: "On-demand (maks 4% per payout)",
+    bonusPct: 0,
+    splitPct: 70,
+    splitAddonPct: 90,
+    floatingRulePct: 1,
+    lowSplitPct: 20,
+    feeRefundable: false,
   },
 ];
 
@@ -109,11 +133,24 @@ const PRICES: Record<SquadModelId, { size: number; price: number }[]> = {
     { size: 100000, price: 799 },
     { size: 200000, price: 1399 },
   ],
+  instant_flex: [
+    { size: 2500, price: 69 },
+    { size: 5000, price: 119 },
+    { size: 10000, price: 219 },
+    { size: 25000, price: 479 },
+    { size: 50000, price: 779 },
+    { size: 100000, price: 1299 },
+    { size: 200000, price: 2399 },
+  ],
 };
+
+function sizeKey(size: number) {
+  return `${String(size / 1000).replace(".", "_")}k`;
+}
 
 export const SQUAD_PLANS: SquadPlan[] = SQUAD_MODELS.flatMap((m) =>
   PRICES[m.id].map(({ size, price }) => ({
-    id: `${m.id}-${Math.round(size / 1000)}k`,
+    id: `${m.id}-${sizeKey(size)}`,
     model: m.id,
     size,
     price,
@@ -121,7 +158,7 @@ export const SQUAD_PLANS: SquadPlan[] = SQUAD_MODELS.flatMap((m) =>
     dailyLoss: size * (m.dailyLossPct / 100),
     maxLoss: size * (m.maxLossPct / 100),
     maxLossFloor: size * (1 - m.maxLossPct / 100),
-    minDayProfit: size * (SQUAD_RULES.minDayProfitPct / 100),
+    minDayProfit: size * (m.minDayProfitPct / 100),
     bonusAmount: m.bonusPct > 0 ? size * (m.targetPct / 100) * (m.bonusPct / 100) : 0,
   })),
 );
@@ -131,7 +168,7 @@ export function getSquadModel(id: SquadModelId) {
 }
 
 export function getSquadPlan(id: string) {
-  return SQUAD_PLANS.find((p) => p.id === id) ?? SQUAD_PLANS[3];
+  return SQUAD_PLANS.find((p) => p.id === id) ?? SQUAD_PLANS.find((p) => p.id === "lite-50k")!;
 }
 
 export function squadPlansForModel(model: SquadModelId) {

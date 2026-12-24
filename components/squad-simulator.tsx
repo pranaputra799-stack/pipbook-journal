@@ -57,14 +57,15 @@ type SimResult = {
   bonusUnlocked: boolean;
   bonusAmount: number;
   totalEst: number;
+  instant: boolean;
 };
 
 function runSim(plan: SquadPlan, sc: Scenario, daily: DailyPoint[]): SimResult {
   const model = getSquadModel(plan.model);
   const days = daily.filter((d) => !sc.startDate || d.date >= sc.startDate);
   let balance = plan.size;
-  let balanceAtFunded: number | null = null;
-  let phaseFunded = false;
+  let balanceAtFunded: number | null = model.instant ? plan.size : null;
+  let phaseFunded = model.instant;
   let breached = false;
   let breachReason = "";
   let passedIndex: number | null = null;
@@ -201,11 +202,13 @@ function runSim(plan: SquadPlan, sc: Scenario, daily: DailyPoint[]): SimResult {
     bonusUnlocked,
     bonusAmount,
     totalEst: phaseFunded ? baseReward + bonusAmount : 0,
+    instant: model.instant,
   };
 }
 
 function scenarioStatus(r: SimResult): "challenge" | "passed" | "funded" | "failed" {
   if (r.breached) return "failed";
+  if (r.instant) return "funded";
   if (r.passedIndex !== null) return r.fundedDays > 0 ? "funded" : "passed";
   return "challenge";
 }
@@ -300,7 +303,7 @@ export function SquadSimulator({
   }
 
   const status = scenarioStatus(result);
-  const fundedActive = result.passedIndex !== null;
+  const fundedActive = model.instant || result.passedIndex !== null;
   const progress =
     !fundedActive && plan.target > 0
       ? Math.max(0, Math.min(100, (result.net / plan.target) * 100))
@@ -322,8 +325,10 @@ export function SquadSimulator({
 
   function selectModel(id: SquadModelId) {
     const first = squadPlansForModel(id)[0];
-    // default ke ukuran 50K kalau ada
-    const preferred = squadPlansForModel(id).find((p) => p.size === 50000) ?? first;
+    const preferred =
+      id === "instant_flex"
+        ? first
+        : (squadPlansForModel(id).find((p) => p.size === 50000) ?? first);
     updateActive({ planId: preferred.id });
   }
 
@@ -469,7 +474,9 @@ export function SquadSimulator({
               <strong>{fmtCompact(p.size)}</strong>
               <span className="f-size-price">{fmtUsd(p.price, { decimals: 0 })}</span>
               <span className="f-size-sub">
-                Target {fmtUsd(p.target, { decimals: 0 })} ({model.targetPct}%)
+                {p.target > 0
+                  ? `Target ${fmtUsd(p.target, { decimals: 0 })} (${model.targetPct}%)`
+                  : "Tanpa target"}
               </span>
             </button>
           ))}
@@ -481,8 +488,8 @@ export function SquadSimulator({
             <strong>{fmtUsd(plan.price, { decimals: 0 })}</strong>
           </div>
           <div>
-            <span>Target Phase 1 ({model.targetPct}%)</span>
-            <strong>{fmtUsd(plan.target, { decimals: 0 })}</strong>
+            <span>{model.instant ? "Target profit" : `Target Phase 1 (${model.targetPct}%)`}</span>
+            <strong>{plan.target > 0 ? fmtUsd(plan.target, { decimals: 0 }) : "Tanpa target"}</strong>
           </div>
           <div>
             <span>Daily drawdown {model.dailyLossPct}%</span>
@@ -495,9 +502,9 @@ export function SquadSimulator({
             </strong>
           </div>
           <div>
-            <span>Min. hari profit</span>
+            <span>Min. hari profit (syarat payout)</span>
             <strong>
-              {model.minDays} hari @ ≥{SQUAD_RULES.minDayProfitPct}% ({fmtUsd(plan.minDayProfit, { decimals: 0 })})
+              {model.minDays} hari @ ≥{model.minDayProfitPct}% ({fmtUsd(plan.minDayProfit, { decimals: 0 })})
             </strong>
           </div>
           <div>
@@ -507,7 +514,7 @@ export function SquadSimulator({
             </strong>
           </div>
           <div>
-            <span>Floating risk rule (funded)</span>
+            <span>Floating loss rule</span>
             <strong>{model.floatingRulePct}% (split turun ke {model.lowSplitPct}%)</strong>
           </div>
           <div>
@@ -517,12 +524,17 @@ export function SquadSimulator({
         </div>
         <p className="small muted" style={{ margin: "10px 0 0" }}>
           {model.payoutText} · 99% reward diproses dalam 48 jam · tidak ada consistency rule · waktu
-          trading unlimited · EA diperbolehkan · resize fee refundable 100% setelah payout ke-2
-          (menurut review; cek T&amp;C resmi).
+          trading unlimited · EA diperbolehkan.
+          {model.feeRefundable
+            ? " Biaya refundable 100% setelah payout ke-2 (menurut review; cek T&C resmi)."
+            : " Biaya tidak refundable."}
           {model.bonusPct > 0
             ? ` Bonus evaluasi ${model.bonusPct}% = ${fmtUsd(plan.bonusAmount, {
                 decimals: 0,
               })} setelah profit share funded mencapai ${SQUAD_RULES.bonusUnlockSharePct}% dari saldo awal.`
+            : ""}
+          {model.instant
+            ? ` Minimal withdraw $100 · weekend holding hanya dengan add-on · max risk per trade 1% (soft breach: split ke ${model.lowSplitPct}%, pelanggaran ke-2 akun ditutup).`
             : ""}
         </p>
       </div>
@@ -543,7 +555,9 @@ export function SquadSimulator({
           </div>
           <div className="hint">
             {fundedActive
-              ? `Lulus ${result.passedDate} · ${result.fundedDays} hari funded`
+              ? model.instant
+                ? `Instan funded · ${result.fundedDays} hari trading`
+                : `Lulus ${result.passedDate} · ${result.fundedDays} hari funded`
               : `Target Phase 1 ${fmtUsd(plan.target, { decimals: 0 })}`}
           </div>
         </div>
@@ -566,6 +580,13 @@ export function SquadSimulator({
           <strong>Akun hard breach:</strong> {result.breachReason}.
           {skippedAfterBreach > 0 ? ` ${skippedAfterBreach} hari setelahnya tidak dihitung.` : ""} Di
           FundedSquad, breach daily/max drawdown menutup akun (tanpa free retry).
+        </div>
+      ) : model.instant ? (
+        <div className="banner">
+          <strong>Instant Flex — langsung funded sejak hari pertama.</strong> Tidak ada fase
+          challenge &amp; tidak ada target profit. Jaga saldo di atas floor static{" "}
+          {fmtUsd(plan.maxLossFloor)} dan daily drawdown 3%; reward dihitung dari profit dengan split{" "}
+          {model.splitPct}% setelah minimal {model.minDays} hari profit ≥{model.minDayProfitPct}%.
         </div>
       ) : status === "passed" ? (
         <div className="banner">
@@ -640,10 +661,17 @@ export function SquadSimulator({
             </>
           ) : (
             <>
-              <p className="small" style={{ marginTop: 0 }}>
-                Phase 1 lulus pada <strong>{result.passedDate}</strong> dengan profit{" "}
-                <strong className="pos">{fmtUsd(result.passProfit, { sign: true })}</strong>.
-              </p>
+              {model.instant ? (
+                <p className="small" style={{ marginTop: 0 }}>
+                  <strong>{model.name}</strong> aktif sejak hari pertama (tanpa fase challenge &amp;
+                  tanpa target profit).
+                </p>
+              ) : (
+                <p className="small" style={{ marginTop: 0 }}>
+                  Phase 1 lulus pada <strong>{result.passedDate}</strong> dengan profit{" "}
+                  <strong className="pos">{fmtUsd(result.passProfit, { sign: true })}</strong>.
+                </p>
+              )}
               <div className="f-reward-box">
                 <div>
                   <span className="small muted">Profit sejak mulai funded</span>

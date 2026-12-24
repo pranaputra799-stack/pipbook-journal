@@ -20,9 +20,9 @@ export default async function SquadPage() {
         <div>
           <h1>FundedSquad Simulator</h1>
           <p className="sub">
-            Simulasi paket <strong>FundedSquad 1-Step Lite &amp; 1-Step Flex</strong> memakai P/L
-            harian jurnalmu — cek target 8%/9%, daily drawdown 3%, max loss static 7%/10%, syarat
-            minimal 3 hari profit, dan estimasi reward 80%.
+            Simulasi paket <strong>FundedSquad 1-Step Lite, 1-Step Flex, &amp; Instant Flex</strong>{" "}
+            memakai P/L harian jurnalmu — cek target 8%/9%, drawdown static 5%/7%/10%, syarat minimal
+            hari profit, dan estimasi reward.
           </p>
         </div>
         <a
@@ -52,6 +52,15 @@ export default async function SquadPage() {
             <strong>3%</strong>, max loss <strong>10% static</strong>, leverage 1:50, split{" "}
             <strong>80%</strong> (100% dengan add-on), payout bi-weekly, plus{" "}
             <strong>bonus evaluasi 20%</strong> dari target awal.
+            <br />
+            <strong>Instant Flex</strong>: langsung funded tanpa challenge/target profit, ukuran $2,5K
+            ($69), $5K ($119), $10K ($219), $25K ($479), $50K ($779), $100K ($1.299), $200K ($2.399);
+            daily drawdown <strong>3%</strong>, max loss <strong>5% static</strong>, leverage FX 1:50
+            (Gold &amp; Indices 1:10, Crypto 1:2), split <strong>70%</strong> (90% dengan add-on),
+            payout <strong>on-demand</strong> (maks 4% per payout, minimal withdraw $100), syarat
+            minimal <strong>4 hari profit ≥0,5%</strong>, floating loss rule <strong>1%</strong>{" "}
+            (pelanggaran pertama split turun ke 20%, pelanggaran kedua akun ditutup), max risk per
+            trade idea 1%, weekend holding hanya dengan add-on, biaya tidak refundable.
           </li>
           <li>
             <strong>Minimal hari trading</strong>: {SQUAD_RULES.minDays} hari yang masing-masing
@@ -136,14 +145,14 @@ export default async function SquadPage() {
                     <td>{fmtCompact(p.size)}</td>
                     <td style={{ textAlign: "right" }}>{fmtUsd(p.price, { decimals: 0 })}</td>
                     <td style={{ textAlign: "right" }}>
-                      {fmtUsd(p.target, { decimals: 0 })} ({m.targetPct}%)
+                      {p.target > 0 ? `${fmtUsd(p.target, { decimals: 0 })} (${m.targetPct}%)` : "Tanpa target"}
                     </td>
                     <td style={{ textAlign: "right" }}>{fmtUsd(p.dailyLoss, { decimals: 0 })}</td>
                     <td style={{ textAlign: "right" }}>
                       {fmtUsd(p.maxLoss, { decimals: 0 })} ({fmtUsd(p.maxLossFloor, { decimals: 0 })})
                     </td>
                     <td>
-                      {m.minDays} hari @≥{SQUAD_RULES.minDayProfitPct}%
+                      {m.minDays} hari @≥{m.minDayProfitPct}%
                     </td>
                     <td>{m.leverage}</td>
                     <td>
