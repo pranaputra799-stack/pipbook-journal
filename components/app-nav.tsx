@@ -74,6 +74,17 @@ const LINKS = [
     ),
   },
   {
+    href: "/kalkulator",
+    label: "Instant Funding",
+    shortLabel: "Instant",
+    icon: (
+      <svg className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <rect x="4" y="2" width="16" height="20" rx="2" strokeWidth="1.8" />
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M8 6h8M8 10h3M8 14h3M8 18h3M15 10h1M15 14h1M15 18h1" />
+      </svg>
+    ),
+  },
+  {
     href: "/pengaturan",
     label: "Pengaturan",
     shortLabel: "Setelan",
@@ -253,7 +264,7 @@ export function AppNav({ email }: { email: string }) {
 
       {/* Bottom tab bar */}
       <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-line bg-ink/95 backdrop-blur-md md:hidden pb-safe">
-        <ul className="grid grid-cols-7 items-stretch">
+        <ul className="grid grid-cols-8 items-stretch">
           {LINKS.map((link) => {
             const active = isActive(link.href);
             const isInput = link.href === "/input";

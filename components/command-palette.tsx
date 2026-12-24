@@ -108,6 +108,14 @@ export function CommandPalette() {
         action: nav("/catatan"),
       },
       {
+        id: "nav-kalkulator",
+        category: "Navigasi",
+        label: "Kalkulator Instant Funding",
+        sublabel: "Target lock-in, drawdown, payout & biaya RAW vs commission-free",
+        icon: "🧮",
+        action: nav("/kalkulator"),
+      },
+      {
         id: "nav-settings",
         category: "Navigasi",
         label: "Pengaturan Akun & Saldo",
