@@ -1,6 +1,15 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  serverExternalPackages: ["pg", "sharp"],
+  serverExternalPackages: ["pg", "sharp", "@napi-rs/canvas"],
+  // File yang dibaca saat runtime oleh pembuat kartu PnL di bot.
+  outputFileTracingIncludes: {
+    "/api/telegram": [
+      "./lib/fonts/**",
+      "./public/profit_pnl.jpg",
+      "./public/minus_pnl.jpg",
+      "./public/logo-nexus-white.png",
+    ],
+  },
   poweredByHeader: false,
   experimental: {
     // Simpan hasil navigasi di cache router browser sebentar,

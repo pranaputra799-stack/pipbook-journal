@@ -10,6 +10,7 @@
     "migrate": "node --env-file=.env.local scripts/migrate-to-pg.mjs"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "@supabase/supabase-js": "^2.121.0",
     "better-sqlite3": "^12.4.1",
     "next": "^15.5.31",

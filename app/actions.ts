@@ -247,6 +247,7 @@ export async function registerWebhook() {
           { command: "minggu", description: "Rekap 7 hari terakhir" },
           { command: "bulan", description: "Rekap bulan ini" },
           { command: "terakhir", description: "Lihat & edit trade terakhir" },
+          { command: "pnl", description: "Gambar PnL trade terakhir" },
           { command: "edit", description: "Ubah trade tersimpan" },
           { command: "hapus", description: "Hapus trade terakhir" },
           { command: "setting", description: "Pengaturan bot" },

@@ -1,10 +1,18 @@
 import sharp from "sharp";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { getSetting, loadSettings, query, queryOne, setSetting } from "./db";
-import { deleteTrade, getTrade, insertTrade, topSymbols, updateBotTrade } from "./trades";
+import {
+  deleteTrade,
+  getTrade,
+  insertTrade,
+  symbolDigits,
+  topSymbols,
+  updateBotTrade,
+} from "./trades";
 import { calcProfit } from "./pnl";
 import { money, signed } from "./format";
-import { EMOTIONS } from "./types";
+import { EMOTIONS, netPnl, type Trade } from "./types";
+import { renderPnlCard } from "./pnl-card";
 import { uploadChart } from "./storage";
 
 const SETUPS = [
@@ -142,6 +150,154 @@ async function send(chatId: string | number, text: string, keyboard?: Keyboard) 
   } catch (e) {
     console.error("sendMessage gagal:", (e as Error).message);
   }
+}
+
+/** Kirim gambar PnL ke chat Telegram. Melempar error kalau gagal. */
+async function sendPhoto(chatId: string | number, image: Buffer, caption: string) {
+  const t = await token();
+  if (!t) throw new Error("token bot kosong");
+  const form = new FormData();
+  form.append("chat_id", String(chatId));
+  form.append("caption", caption);
+  form.append("parse_mode", "HTML");
+  form.append("photo", new Blob([new Uint8Array(image)], { type: "image/jpeg" }), "pnl.jpg");
+  const res = await fetch(`${API_BASE}/bot${t}/sendPhoto`, { method: "POST", body: form });
+  const json = (await res.json()) as { ok: boolean; description?: string };
+  if (!json.ok) throw new Error(`sendPhoto: ${json.description ?? "gagal"}`);
+}
+
+/** Konfirmasi trade tersimpan. Kalau trade sudah tutup, kirim gambar PnL. */
+async function notifySaved(chatId: string, id: number, isEdit: boolean, withPhoto: boolean) {
+  const base = (await getSetting("app_url", "")) || process.env.APP_URL || "";
+  const text = isEdit
+    ? `✅ Perubahan trade #${id} tersimpan.${base ? `\n${base}/trades/${id}` : ""}`
+    : `✅ Tersimpan sebagai trade #${id}.${base ? `\n${base}/trades/${id}` : ""}`;
+
+  if (withPhoto) {
+    try {
+      const trade = await queryOne<Trade>("select * from trades where id = $1", [id]);
+      if (trade && trade.close_price !== null && trade.close_price !== undefined) {
+        const { currency, accountLabel } = await loadSettings();
+        const digits = (await symbolDigits())[trade.symbol] ?? 2;
+        const image = await renderPnlCard(trade, currency, digits, accountLabel);
+        const caption = `${text}\nNET P/L: <b>${signed(netPnl(trade), currency)}</b>`;
+        await sendPhoto(chatId, image, caption);
+        return;
+      }
+    } catch (e) {
+      console.error("gagal kirim gambar PnL:", (e as Error).message);
+    }
+  }
+  await send(chatId, text);
+}
+
+/** Kirim gambar PnL untuk satu trade. */
+async function sendPnlImage(chatId: string, trade: Trade) {
+  const { currency, accountLabel } = await loadSettings();
+  const digits = (await symbolDigits())[trade.symbol] ?? 2;
+  const image = await renderPnlCard(trade, currency, digits, accountLabel);
+  const base = (await getSetting("app_url", "")) || process.env.APP_URL || "";
+  const dir = trade.direction.toUpperCase();
+  const lines = [
+    `<b>PnL #${trade.id} · ${esc(trade.symbol)} ${dir}</b>`,
+    `NET P/L: <b>${signed(netPnl(trade), currency)}</b>`,
+  ];
+  if (base) lines.push(`${base}/trades/${trade.id}`);
+  await sendPhoto(chatId, image, lines.join("\n"));
+}
+
+/** Kirim gambar PnL untuk trade dengan id tertentu. */
+async function sendPnlById(chatId: string, id: number) {
+  const trade = await queryOne<Trade>("select * from trades where id = $1", [id]);
+  if (!trade) {
+    await send(chatId, `Trade #${id} tidak ditemukan.`);
+    return;
+  }
+  if (trade.close_price === null || trade.close_price === undefined) {
+    await send(chatId, `Trade #${trade.id} masih terbuka. Gambar PnL hanya untuk trade yang sudah tutup.`);
+    return;
+  }
+  try {
+    await sendPnlImage(chatId, trade);
+  } catch (e) {
+    console.error("gagal kirim gambar PnL:", (e as Error).message);
+    await send(chatId, "Gagal membuat gambar PnL. Coba lagi sebentar.");
+  }
+}
+
+/** Label tanggal WIB, contoh "28 Des 2026". */
+function dayLabel(day: string) {
+  const d = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return day;
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(d);
+}
+
+/** /pnl tanpa argumen: pilih tanggal yang punya trade tertutup. */
+async function showPnlDays(chatId: string) {
+  const rows = await query<{ day: string; n: number }>(
+    `select to_char((close_time + interval '7 hours')::date, 'YYYY-MM-DD') as day, count(*)::int as n
+     from trades where close_price is not null
+     group by 1 order by 1 desc limit 12`,
+  );
+  if (!rows.length) {
+    await send(chatId, "Belum ada trade tertutup untuk dibuatkan gambar PnL.");
+    return;
+  }
+  const buttons: [string, string][] = rows.map((r) => [
+    `${dayLabel(r.day)} · ${r.n} trade`,
+    `pnlday:${r.day}`,
+  ]);
+  await send(
+    chatId,
+    "<b>Gambar PnL</b>\nPilih tanggal:",
+    kb(chunkPairs(buttons)),
+  );
+}
+
+/** Callback tanggal: pilih trade pada tanggal itu. */
+async function showPnlDayTrades(chatId: string, day: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+  const rows = await query<Trade>(
+    `select * from trades
+     where close_price is not null
+       and (close_time + interval '7 hours')::date = $1::date
+     order by close_time desc, id desc limit 20`,
+    [day],
+  );
+  if (!rows.length) {
+    await send(chatId, `Tidak ada trade tertutup pada ${dayLabel(day)}.`);
+    return;
+  }
+  const currency = await getSetting("currency", "USD");
+  const buttons: [string, string][] = rows.map((t) => [
+    `#${t.id} ${t.symbol} ${t.direction.toUpperCase()} · ${signed(netPnl(t), currency)}`,
+    `pnltrade:${t.id}`,
+  ]);
+  buttons.push(["Kembali ke pilih tanggal", "pnlday:__back__"]);
+  await send(
+    chatId,
+    `<b>Gambar PnL · ${dayLabel(day)}</b>\nPilih trade:`,
+    kb(buttons),
+  );
+}
+
+/** /pnl atau /pnl <id>: pilih tanggal → pilih trade → gambar PnL dikirim. */
+async function showPnl(chatId: string, idArg?: string) {
+  if (!idArg) {
+    await showPnlDays(chatId);
+    return;
+  }
+  const id = Number(idArg);
+  if (!Number.isInteger(id) || id <= 0) {
+    await send(chatId, "Format: <code>/pnl</code>, atau <code>/pnl 123</code> untuk trade tertentu.");
+    return;
+  }
+  await sendPnlById(chatId, id);
 }
 
 // ------------------------------------------------------------------ sesi
@@ -790,6 +946,7 @@ async function onText(chatId: string, rawText: string) {
         "/minggu — rekap 7 hari terakhir\n" +
         "/bulan — rekap bulan ini\n" +
         "/terakhir — lihat &amp; edit trade terakhir\n" +
+        "/pnl — gambar PnL: pilih tanggal, lalu pilih trade (atau /pnl 123)\n" +
         "/hapus — hapus trade terakhir\n" +
         "/edit — ubah trade tersimpan\n" +
         "/setting — pengaturan bot\n" +
@@ -816,6 +973,12 @@ async function onText(chatId: string, rawText: string) {
   }
   if (text === "/terakhir") {
     await showRecentForEdit(chatId);
+    return;
+  }
+
+  const pnlCmd = text.match(/^\/(pnl|gambar)(?:\s+(\S+))?$/i);
+  if (pnlCmd) {
+    await showPnl(chatId, pnlCmd[2]);
     return;
   }
 
@@ -1050,6 +1213,18 @@ async function onCallback(
     return;
   }
 
+  if (step === "pnlday") {
+    if (value === "__back__") await showPnlDays(chatId);
+    else await showPnlDayTrades(chatId, value);
+    return;
+  }
+
+  if (step === "pnltrade") {
+    const id = Number(value);
+    if (Number.isInteger(id) && id > 0) await sendPnlById(chatId, id);
+    return;
+  }
+
   if (step === "setting" || step === "setting_currency" || step === "setting_delsetup") {
     await handleSettingCallback(chatId, step, value);
     return;
@@ -1089,12 +1264,11 @@ async function onCallback(
       revalidatePath("/calendar");
       revalidatePath("/jurnal");
       revalidatePath(`/trades/${id}`);
-      const base = (await getSetting("app_url", "")) || process.env.APP_URL || "";
-      await send(
+      await notifySaved(
         chatId,
-        isEdit
-          ? `✅ Perubahan trade #${id} tersimpan.${base ? `\n${base}/trades/${id}` : ""}`
-          : `✅ Tersimpan sebagai trade #${id}.${base ? `\n${base}/trades/${id}` : ""}`,
+        id,
+        isEdit,
+        data.close_price != null && data.profit_note !== "tidak diketahui",
       );
     } else if (data.edit_id) {
       await dropSession(chatId);
