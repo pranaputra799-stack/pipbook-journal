@@ -240,7 +240,7 @@ function dayLabel(day: string) {
 /** /pnl tanpa argumen: pilih tanggal yang punya trade tertutup. */
 async function showPnlDays(chatId: string) {
   const rows = await query<{ day: string; n: number }>(
-    `select to_char((close_time + interval '7 hours')::date, 'YYYY-MM-DD') as day, count(*)::int as n
+    `select to_char(close_time::timestamp, 'YYYY-MM-DD') as day, count(*)::int as n
      from trades where close_price is not null
      group by 1 order by 1 desc limit 12`,
   );
@@ -265,7 +265,7 @@ async function showPnlDayTrades(chatId: string, day: string) {
   const rows = await query<Trade>(
     `select * from trades
      where close_price is not null
-       and (close_time + interval '7 hours')::date = $1::date
+       and close_time::timestamp::date = $1::date
      order by close_time desc, id desc limit 20`,
     [day],
   );
@@ -717,7 +717,7 @@ async function tradesSince(day: string, untilDay: string = wibDay()) {
     `select id, symbol, direction, volume, profit, commission, swap, close_price, close_time
      from trades
      where close_price is not null
-       and (close_time + interval '7 hours')::date between $1::date and $2::date
+       and close_time::timestamp::date between $1::date and $2::date
      order by close_time desc, id desc`,
     [day, untilDay],
   );
@@ -976,9 +976,14 @@ async function onText(chatId: string, rawText: string) {
     return;
   }
 
-  const pnlCmd = text.match(/^\/(pnl|gambar)(?:\s+(\S+))?$/i);
+  const pnlCmd = text.match(/^\/(pnl|gambar)(?:@\w+)?(?:\s+(\S+))?$/i);
   if (pnlCmd) {
-    await showPnl(chatId, pnlCmd[2]);
+    try {
+      await showPnl(chatId, pnlCmd[2]);
+    } catch (e) {
+      console.error("pnl gagal:", (e as Error).message);
+      await send(chatId, "Gagal memuat daftar trade. Coba lagi sebentar.");
+    }
     return;
   }
 
