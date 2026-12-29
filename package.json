@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "sync": "node --env-file=.env.local scripts/sync-to-pg.mjs",
+    "watch": "node --env-file=.env.local scripts/watch-mt5.mjs",
     "migrate": "node --env-file=.env.local scripts/migrate-to-pg.mjs"
   },
   "dependencies": {

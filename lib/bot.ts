@@ -10,7 +10,7 @@ import {
   updateBotTrade,
 } from "./trades";
 import { calcProfit } from "./pnl";
-import { money, signed } from "./format";
+import { money, price, signed } from "./format";
 import { EMOTIONS, netPnl, type Trade } from "./types";
 import { renderPnlCard } from "./pnl-card";
 import { uploadChart } from "./storage";
@@ -189,6 +189,45 @@ async function notifySaved(chatId: string, id: number, isEdit: boolean, withPhot
     }
   }
   await send(chatId, text);
+}
+
+/** Notif Telegram saat sync MT5 menemukan posisi entry baru. */
+export async function notifySyncEntry(trade: Trade) {
+  const chatId = await getSetting("telegram_chat_id", "");
+  if (!chatId) return;
+  const base = (await getSetting("app_url", "")) || process.env.APP_URL || "";
+  const digits = (await symbolDigits())[trade.symbol] ?? 2;
+  const lines = [
+    `🔔 <b>Entry baru</b> · #${trade.id}`,
+    `<b>${esc(trade.symbol)} ${trade.direction.toUpperCase()}</b> · ${trade.volume} lot`,
+    `Entry: <b>${price(trade.open_price, digits)}</b>`,
+    `SL: ${price(trade.sl, digits)} · TP: ${price(trade.tp, digits)}`,
+  ];
+  if (base) lines.push(`${base}/trades/${trade.id}`);
+  await send(chatId, lines.join("\n"));
+}
+
+/** Notif Telegram saat sync MT5 melihat posisi tutup: kirim gambar PnL. */
+export async function notifySyncClosed(trade: Trade) {
+  const chatId = await getSetting("telegram_chat_id", "");
+  if (!chatId) return;
+  const base = (await getSetting("app_url", "")) || process.env.APP_URL || "";
+  const { currency, accountLabel } = await loadSettings();
+  const digits = (await symbolDigits())[trade.symbol] ?? 2;
+  const lines = [
+    `✅ <b>Trade selesai</b> · #${trade.id}`,
+    `<b>${esc(trade.symbol)} ${trade.direction.toUpperCase()}</b> · ${trade.volume} lot`,
+    `NET P/L: <b>${signed(netPnl(trade), currency)}</b>`,
+  ];
+  if (base) lines.push(`${base}/trades/${trade.id}`);
+  const caption = lines.join("\n");
+  try {
+    const image = await renderPnlCard(trade, currency, digits, accountLabel);
+    await sendPhoto(chatId, image, caption);
+  } catch (e) {
+    console.error("gagal kirim gambar PnL sync:", (e as Error).message);
+    await send(chatId, caption);
+  }
 }
 
 /** Kirim gambar PnL untuk satu trade. */

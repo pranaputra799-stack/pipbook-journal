@@ -1,6 +1,7 @@
-"""Baca riwayat trade tertutup dari terminal MT5, cetak JSON ke stdout.
+"""Baca trade terbuka dan trade tertutup dari terminal MT5, cetak JSON ke stdout.
 
-Tidak menyentuh database. Data JSON diimpor ke Postgres oleh scripts/sync-to-pg.mjs.
+Tidak menyentuh database. Data JSON diimpor oleh scripts/sync-to-pg.mjs (sekali)
+atau dikirim ke endpoint /api/mt5/sync oleh scripts/watch-mt5.mjs (otomatis).
 
 Pakai: .venv/Scripts/python.exe scripts/mt5_sync.py [--days 365]
 """
@@ -43,8 +44,41 @@ def iso(ts):
     return datetime.fromtimestamp(ts).strftime("%Y-%m-%dT%H:%M:%S")
 
 
-def build_positions(deals):
+def open_positions(open_ids):
+    """Posisi yang masih terbuka sekarang (entry saja, belum ada exit)."""
+    raw = mt5.positions_get()
+    if not raw:
+        return []
+    out = []
+    for pos in raw:
+        pid = getattr(pos, "identifier", None) or pos.ticket
+        pid = str(pid)
+        open_ids.add(pid)
+        sl = getattr(pos, "sl", 0) or None
+        tp = getattr(pos, "tp", 0) or None
+        out.append(
+            {
+                "ticket": pid,
+                "symbol": pos.symbol,
+                "direction": "buy" if pos.type == mt5.POSITION_TYPE_BUY else "sell",
+                "volume": round(pos.volume, 4),
+                "open_price": pos.price_open,
+                "close_price": None,
+                "sl": sl,
+                "tp": tp,
+                "open_time": iso(pos.time),
+                "close_time": iso(pos.time),
+                "commission": 0,
+                "swap": 0,
+                "profit": 0,
+            }
+        )
+    return out
+
+
+def build_positions(deals, skip_ids=None):
     """Gabungkan deal per posisi (satu posisi bisa ditutup bertahap)."""
+    skip_ids = skip_ids or set()
     groups = {}
     for d in deals:
         if d.type not in (mt5.DEAL_TYPE_BUY, mt5.DEAL_TYPE_SELL):
@@ -53,6 +87,8 @@ def build_positions(deals):
 
     positions = []
     for pid, items in groups.items():
+        if str(pid) in skip_ids:
+            continue  # masih terbuka; sudah masuk daftar open_positions
         items.sort(key=lambda x: x.time)
         entry = next((d for d in items if d.entry == ENTRY_IN), None)
         if entry is None:
@@ -122,6 +158,8 @@ def main():
         return 1
     try:
         info = mt5.account_info()
+        open_ids = set()
+        open_list = open_positions(open_ids)
         since = datetime.now() - timedelta(days=args.days)
         deals = mt5.history_deals_get(since, datetime.now() + timedelta(days=1))
         if deals is None:
@@ -135,7 +173,8 @@ def main():
             "balance": round(info.balance, 2) if info else None,
             "currency": (info.currency if info else "USD"),
             "server": (info.server if info else None),
-            "positions": build_positions(deals),
+            "positions": build_positions(deals, open_ids),
+            "open_positions": open_list,
             "symbols": symbol_specs(),
             "synced_at": datetime.now().isoformat(timespec="seconds"),
         }

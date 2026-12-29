@@ -20,6 +20,7 @@ Versi online: **Next.js di Vercel + Postgres & Storage Supabase + bot Telegram w
 | `SUPABASE_SECRET_KEY` | Secret key (dulu `service_role`). Jangan pakai publishable key |
 | `APP_PASSWORD` | Password untuk masuk ke web |
 | `TELEGRAM_WEBHOOK_SECRET` | Rahasia bebas di URL webhook |
+| `SYNC_SECRET` | Rahasia untuk endpoint sync MT5 (opsional; kalau kosong pakai `TELEGRAM_WEBHOOK_SECRET`) |
 
 Salin `.env.example` menjadi `.env.local` untuk lokal.
 
@@ -45,6 +46,30 @@ npm run sync
 
 Skrip membaca riwayat trade tertutup dari terminal MT5 yang sedang login, menyimpan trade beserta
 spesifikasi simbol ke Postgres Supabase. Duplikat (ticket sama) diperbarui, bukan digandakan.
+
+## Sync otomatis (laptop 24/7)
+
+Laptop yang terus menyala dengan terminal MT5 terbuka dan sudah login bisa memantau trade otomatis:
+
+```
+npm run watch
+```
+
+Yang terjadi tiap 15 detik:
+
+1. `scripts/watch-mt5.mjs` membaca posisi **terbuka** dan trade **tutup** dari MT5.
+2. Data dikirim ke `POST /api/mt5/sync` di web (Vercel), lalu disimpan ke database.
+3. Posisi baru masuk jurnal sebagai trade terbuka dan bot Telegram mengirim **notif entry**.
+4. Saat posisi tutup, baris yang sama diperbarui dengan harga tutup dan profit, lalu bot
+   mengirim **gambar PnL**.
+
+Syarat di `.env.local` laptop: `DATABASE_URL` (untuk membaca alamat web dari Pengaturan) dan
+`TELEGRAM_WEBHOOK_SECRET` (atau `SYNC_SECRET`). Alamat web diambil dari Pengaturan web; bisa juga
+diisi lewat env `APP_URL` di `.env.local`.
+
+Agar jalan sendiri setelah laptop restart, buat tugas di **Windows Task Scheduler**: Trigger
+*At log on*, Action *Start a program* → program `cmd.exe`, argument `/c cd /d C:\path\pipbook && npm run watch`.
+Biarkan terminal MT5 tetap terbuka (boleh diminimize).
 
 ## Database
 

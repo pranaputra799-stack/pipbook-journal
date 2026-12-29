@@ -9,6 +9,12 @@ const nextConfig = {
       "./public/minus_pnl.jpg",
       "./public/logo-nexus-white.png",
     ],
+    "/api/mt5/sync": [
+      "./lib/fonts/**",
+      "./public/profit_pnl.jpg",
+      "./public/minus_pnl.jpg",
+      "./public/logo-nexus-white.png",
+    ],
   },
   poweredByHeader: false,
   experimental: {
