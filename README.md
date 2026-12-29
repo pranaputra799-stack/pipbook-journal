@@ -57,18 +57,20 @@ npm run watch
 
 ### Pilih MT5 kalau ada lebih dari satu terminal
 
-Kalau di laptop ada beberapa MT5 terbuka (mis. dua akun Exness + satu lagi), tentukan terminal yang
-mau di-sync dengan `--terminal` (path ke `terminal64.exe`):
+Kalau di laptop ada beberapa MT5 terbuka (mis. dua akun Exness + satu lagi), cukup jalankan
+`npm run watch` saat semuanya sudah terbuka dan login. Watcher akan menampilkan daftar MT5
+(akun + server) lalu minta pilih nomor satu kali:
 
 ```
-npm run watch -- --terminal "C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe"
+Ada beberapa MT5 terbuka. Pilih yang mau di-sync:
+  1. Exness ... · akun 12345678 · ...
+  2. Exness ... · akun 87654321 · ...
+Pilih nomor (1-2):
 ```
 
-Cara tahu path-nya: klik kanan shortcut MT5 yang biasa dibuka → *Properties* → lihat *Target*.
-Bisa juga isi `MT5_TERMINAL=...` di `.env.local` supaya tidak perlu ditulis tiap kali.
-Tambahkan `--account 123456` (atau `MT5_ACCOUNT` di `.env.local`) untuk memastikan hanya akun itu
-yang di-sync; kalau terminal yang terhubung berisi akun lain, sync dibatalkan. Saat startup,
-watcher menampilkan terminal dan akun yang dipakai, jadi bisa dicek di log.
+Pilihan disimpan di `.mt5-terminal.json`, jadi run berikutnya tidak ditanya lagi. Kalau ingin
+ganti MT5, hapus file `.mt5-terminal.json` lalu jalankan `npm run watch` lagi. (Bisa juga pakai
+`--terminal "C:\path\terminal64.exe"`, `MT5_TERMINAL=...`, atau `--account 123456` kalau perlu.)
 
 Yang terjadi tiap 15 detik:
 

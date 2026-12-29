@@ -7,6 +7,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import readline from "node:readline/promises";
 import pg from "pg";
 
 function arg(name, fallback) {
@@ -19,9 +20,9 @@ function arg(name, fallback) {
 
 const intervalSec = Math.max(5, Number(arg("interval", "15")) || 15);
 const baseDays = Math.max(1, Number(arg("days", "7")) || 7);
-const terminal = arg("terminal", process.env.MT5_TERMINAL || "");
 const account = arg("account", process.env.MT5_ACCOUNT || "");
 const secret = process.env.SYNC_SECRET || process.env.TELEGRAM_WEBHOOK_SECRET || "";
+const choiceFile = path.join(process.cwd(), ".mt5-terminal.json");
 
 function pythonPath() {
   const candidates = [
@@ -52,16 +53,10 @@ async function resolveAppUrl() {
   }
 }
 
-function readMt5(days) {
+function runPy(args, timeout = 120000) {
   const py = pythonPath();
   const script = path.join(process.cwd(), "scripts", "mt5_sync.py");
-  const args = [script, "--days", String(days)];
-  if (terminal) args.push("--terminal", terminal);
-  if (account) args.push("--account", account);
-  const run = spawnSync(py, args, {
-    encoding: "utf8",
-    timeout: 120000,
-  });
+  const run = spawnSync(py, [script, ...args], { encoding: "utf8", timeout });
   const out = (run.stdout ?? "").trim();
   if (!out) {
     const err = (run.stderr ?? "").trim().slice(-500);
@@ -74,6 +69,62 @@ function readMt5(days) {
   }
 }
 
+let terminal = arg("terminal", process.env.MT5_TERMINAL || "");
+
+// Tentukan terminal sekali di awal: pakai --terminal / MT5_TERMINAL, atau pilihan
+// yang tersimpan di .mt5-terminal.json, atau tanya user kalau MT5 terbuka lebih dari satu.
+async function pickTerminal() {
+  if (terminal) return;
+  try {
+    const saved = JSON.parse(fs.readFileSync(choiceFile, "utf8"));
+    if (saved?.terminal && fs.existsSync(saved.terminal)) {
+      terminal = saved.terminal;
+      return;
+    }
+  } catch {}
+  const res = runPy(["--list"], 60000);
+  const list = res.ok ? res.terminals ?? [] : [];
+  if (list.length === 0) return; // biarkan Python pilih otomatis
+  if (list.length === 1) {
+    terminal = list[0].path;
+    saveTerminal();
+    return;
+  }
+  console.log("Ada beberapa MT5 terbuka. Pilih yang mau di-sync:");
+  list.forEach((t, i) => {
+    const info = [t.company, t.account ? `akun ${t.account}` : "akun ?", t.server]
+      .filter(Boolean)
+      .join(" · ");
+    console.log(`  ${i + 1}. ${info} · ${t.path}`);
+  });
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  for (;;) {
+    const ans = (await rl.question(`Pilih nomor (1-${list.length}): `)).trim();
+    const idx = Number(ans) - 1;
+    if (Number.isInteger(idx) && idx >= 0 && idx < list.length) {
+      terminal = list[idx].path;
+      break;
+    }
+    console.log("Nomor tidak valid.");
+  }
+  rl.close();
+  saveTerminal();
+  console.log(`MT5 dipilih: ${terminal} (disimpan, tidak perlu ditanya lagi)`);
+}
+
+function saveTerminal() {
+  try {
+    fs.writeFileSync(choiceFile, JSON.stringify({ terminal }, null, 2));
+  } catch {}
+}
+
+function readMt5(days) {
+  const args = ["--days", String(days)];
+  if (terminal) args.push("--terminal", terminal);
+  if (account) args.push("--account", account);
+  return runPy(args);
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -82,6 +133,7 @@ function stamp() {
   return new Date().toLocaleTimeString("id-ID", { hour12: false });
 }
 
+await pickTerminal();
 const appUrl = await resolveAppUrl();
 const target = `${appUrl}/api/mt5/sync${secret ? `?secret=${encodeURIComponent(secret)}` : ""}`;
 console.log(

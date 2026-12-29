@@ -10,6 +10,7 @@ Pakai: .venv/Scripts/python.exe scripts/mt5_sync.py [--days 365]
 import argparse
 import json
 import os
+import subprocess
 import sys
 from datetime import datetime, timedelta
 
@@ -48,6 +49,59 @@ def connect(terminal=""):
                 return True
             log(f"Gagal membuka {path}: {mt5.last_error()}")
     return False
+
+
+def running_terminals():
+    """Cari terminal64.exe yang sedang terbuka (Windows)."""
+    paths = []
+    if os.name == "nt":
+        try:
+            out = subprocess.run(
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-Command",
+                    "Get-Process terminal64 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            ).stdout
+            for line in out.splitlines():
+                line = line.strip()
+                if line and os.path.exists(line):
+                    paths.append(line)
+        except Exception as e:
+            log(f"gagal membaca proses terminal: {e}")
+    # Hanya terminal yang sedang terbuka; jangan buka terminal baru.
+    seen = set()
+    uniq = []
+    for p in paths:
+        key = os.path.normcase(os.path.normpath(p))
+        if key not in seen:
+            seen.add(key)
+            uniq.append(p)
+    return uniq
+
+
+def list_terminals():
+    """Daftar terminal MT5 terbuka beserta akunnya."""
+    items = []
+    for path in running_terminals():
+        account = None
+        company = None
+        server = None
+        if mt5.initialize(path=path, timeout=5000):
+            info = mt5.account_info()
+            if info:
+                account = str(info.login)
+                company = info.company
+                server = info.server
+            mt5.shutdown()
+        items.append(
+            {"path": path, "account": account, "company": company, "server": server}
+        )
+    return items
 
 
 def iso(ts):
@@ -164,7 +218,12 @@ def main():
         default=os.environ.get("MT5_ACCOUNT", ""),
         help="nomor akun yang diharapkan; kalau beda, sync dibatalkan",
     )
+    ap.add_argument("--list", action="store_true", help="tampilkan MT5 yang terbuka beserta akunnya")
     args = ap.parse_args()
+
+    if args.list:
+        print(json.dumps({"ok": True, "terminals": list_terminals()}))
+        return 0
 
     if not connect(args.terminal.strip()):
         print(
