@@ -1,9 +1,10 @@
-"""Baca trade terbuka dan trade tertutup dari terminal MT5, cetak JSON ke stdout.
+r"""Baca trade terbuka dan trade tertutup dari terminal MT5, cetak JSON ke stdout.
 
 Tidak menyentuh database. Data JSON diimpor oleh scripts/sync-to-pg.mjs (sekali)
 atau dikirim ke endpoint /api/mt5/sync oleh scripts/watch-mt5.mjs (otomatis).
 
 Pakai: .venv/Scripts/python.exe scripts/mt5_sync.py [--days 365]
+       [--terminal "C:\path\terminal64.exe"] [--account 123456]
 """
 
 import argparse
@@ -28,7 +29,16 @@ def log(msg):
     print(msg, file=sys.stderr, flush=True)
 
 
-def connect():
+def connect(terminal=""):
+    """Hubungkan ke terminal MT5. Kalau terminal diisi, pakai terminal itu saja."""
+    if terminal:
+        if not os.path.exists(terminal):
+            log(f"Path terminal tidak ditemukan: {terminal}")
+            return False
+        if mt5.initialize(path=terminal, timeout=90000):
+            return True
+        log(f"Gagal terhubung ke {terminal}: {mt5.last_error()}")
+        return False
     if mt5.initialize():
         return True
     log("Terminal MT5 belum terbuka, mencoba menjalankan...")
@@ -144,9 +154,19 @@ def symbol_specs():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=365, help="rentang riwayat yang dibaca")
+    ap.add_argument(
+        "--terminal",
+        default=os.environ.get("MT5_TERMINAL", ""),
+        help="path terminal64.exe yang ingin dipakai (mis. C:\\Program Files\\MetaTrader 5 EXNESS\\terminal64.exe)",
+    )
+    ap.add_argument(
+        "--account",
+        default=os.environ.get("MT5_ACCOUNT", ""),
+        help="nomor akun yang diharapkan; kalau beda, sync dibatalkan",
+    )
     args = ap.parse_args()
 
-    if not connect():
+    if not connect(args.terminal.strip()):
         print(
             json.dumps(
                 {
@@ -158,6 +178,16 @@ def main():
         return 1
     try:
         info = mt5.account_info()
+        if args.account.strip() and (not info or str(info.login) != args.account.strip()):
+            print(
+                json.dumps(
+                    {
+                        "ok": False,
+                        "error": f"Akun tidak cocok: diminta {args.account.strip()}, terminal berisi {info.login if info else '-'}. Cek path terminal atau login MT5.",
+                    }
+                )
+            )
+            return 1
         open_ids = set()
         open_list = open_positions(open_ids)
         since = datetime.now() - timedelta(days=args.days)

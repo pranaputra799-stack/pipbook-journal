@@ -19,6 +19,8 @@ function arg(name, fallback) {
 
 const intervalSec = Math.max(5, Number(arg("interval", "15")) || 15);
 const baseDays = Math.max(1, Number(arg("days", "7")) || 7);
+const terminal = arg("terminal", process.env.MT5_TERMINAL || "");
+const account = arg("account", process.env.MT5_ACCOUNT || "");
 const secret = process.env.SYNC_SECRET || process.env.TELEGRAM_WEBHOOK_SECRET || "";
 
 function pythonPath() {
@@ -53,7 +55,10 @@ async function resolveAppUrl() {
 function readMt5(days) {
   const py = pythonPath();
   const script = path.join(process.cwd(), "scripts", "mt5_sync.py");
-  const run = spawnSync(py, [script, "--days", String(days)], {
+  const args = [script, "--days", String(days)];
+  if (terminal) args.push("--terminal", terminal);
+  if (account) args.push("--account", account);
+  const run = spawnSync(py, args, {
     encoding: "utf8",
     timeout: 120000,
   });
@@ -79,7 +84,9 @@ function stamp() {
 
 const appUrl = await resolveAppUrl();
 const target = `${appUrl}/api/mt5/sync${secret ? `?secret=${encodeURIComponent(secret)}` : ""}`;
-console.log(`[${stamp()}] watch MT5 mulai · ${target} · tiap ${intervalSec} detik (Ctrl+C untuk stop)`);
+console.log(
+  `[${stamp()}] watch MT5 mulai · ${target} · tiap ${intervalSec} detik · terminal ${terminal || "(otomatis)"}${account ? ` · akun ${account}` : ""} (Ctrl+C untuk stop)`,
+);
 
 let lastOpenTimes = new Map();
 let lastSymbolsAt = 0;

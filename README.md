@@ -55,6 +55,21 @@ Laptop yang terus menyala dengan terminal MT5 terbuka dan sudah login bisa meman
 npm run watch
 ```
 
+### Pilih MT5 kalau ada lebih dari satu terminal
+
+Kalau di laptop ada beberapa MT5 terbuka (mis. dua akun Exness + satu lagi), tentukan terminal yang
+mau di-sync dengan `--terminal` (path ke `terminal64.exe`):
+
+```
+npm run watch -- --terminal "C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe"
+```
+
+Cara tahu path-nya: klik kanan shortcut MT5 yang biasa dibuka → *Properties* → lihat *Target*.
+Bisa juga isi `MT5_TERMINAL=...` di `.env.local` supaya tidak perlu ditulis tiap kali.
+Tambahkan `--account 123456` (atau `MT5_ACCOUNT` di `.env.local`) untuk memastikan hanya akun itu
+yang di-sync; kalau terminal yang terhubung berisi akun lain, sync dibatalkan. Saat startup,
+watcher menampilkan terminal dan akun yang dipakai, jadi bisa dicek di log.
+
 Yang terjadi tiap 15 detik:
 
 1. `scripts/watch-mt5.mjs` membaca posisi **terbuka** dan trade **tutup** dari MT5.
